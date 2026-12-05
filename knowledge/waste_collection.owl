@@ -1,0 +1,471 @@
+<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:xsd="http://www.w3.org/2001/XMLSchema#"
+         xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+         xmlns:owl="http://www.w3.org/2002/07/owl#"
+         xml:base="http://www.example.org/waste_collection.owl"
+         xmlns="http://www.example.org/waste_collection.owl#">
+
+<owl:Ontology rdf:about="http://www.example.org/waste_collection.owl"/>
+
+<owl:ObjectProperty rdf:about="#hasDistrict">
+  <rdfs:domain rdf:resource="#City"/>
+  <rdfs:range rdf:resource="#District"/>
+</owl:ObjectProperty>
+
+<owl:ObjectProperty rdf:about="#locatedIn">
+  <rdfs:domain rdf:resource="#Bin"/>
+  <rdfs:range rdf:resource="#District"/>
+</owl:ObjectProperty>
+
+<owl:ObjectProperty rdf:about="#hasWasteType">
+  <rdf:type rdf:resource="http://www.w3.org/2002/07/owl#FunctionalProperty"/>
+  <rdfs:domain rdf:resource="#Bin"/>
+  <rdfs:range rdf:resource="#WasteType"/>
+</owl:ObjectProperty>
+
+<owl:ObjectProperty rdf:about="#nearMarket">
+  <rdfs:domain rdf:resource="#Bin"/>
+  <rdfs:range rdf:resource="#Market"/>
+</owl:ObjectProperty>
+
+<owl:ObjectProperty rdf:about="#hasMarketDay">
+  <rdfs:domain rdf:resource="#Market"/>
+  <rdfs:range rdf:resource="#MarketDay"/>
+</owl:ObjectProperty>
+
+<owl:ObjectProperty rdf:about="#locatedInSensitiveZone">
+  <rdfs:domain rdf:resource="#Bin"/>
+  <rdfs:range rdf:resource="#SensitiveZone"/>
+</owl:ObjectProperty>
+
+<owl:ObjectProperty rdf:about="#appliesToDistrict">
+  <rdfs:domain rdf:resource="#CollectionRule"/>
+  <rdfs:range rdf:resource="#District"/>
+</owl:ObjectProperty>
+
+<owl:ObjectProperty rdf:about="#appliesToWasteType">
+  <rdfs:domain rdf:resource="#CollectionRule"/>
+  <rdfs:range rdf:resource="#WasteType"/>
+</owl:ObjectProperty>
+
+<owl:ObjectProperty rdf:about="#hasSchedule">
+  <rdfs:domain rdf:resource="#CollectionRule"/>
+  <rdfs:range rdf:resource="#CollectionSchedule"/>
+</owl:ObjectProperty>
+
+<owl:DatatypeProperty rdf:about="#hasName">
+  <rdf:type rdf:resource="http://www.w3.org/2002/07/owl#FunctionalProperty"/>
+  <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+</owl:DatatypeProperty>
+
+<owl:DatatypeProperty rdf:about="#hasBinId">
+  <rdf:type rdf:resource="http://www.w3.org/2002/07/owl#FunctionalProperty"/>
+  <rdfs:domain rdf:resource="#Bin"/>
+  <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+</owl:DatatypeProperty>
+
+<owl:DatatypeProperty rdf:about="#hasPriorityAdjustment">
+  <rdf:type rdf:resource="http://www.w3.org/2002/07/owl#FunctionalProperty"/>
+  <rdfs:domain rdf:resource="#CollectionRule"/>
+  <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#decimal"/>
+</owl:DatatypeProperty>
+
+<owl:DatatypeProperty rdf:about="#hasConditionType">
+  <rdf:type rdf:resource="http://www.w3.org/2002/07/owl#FunctionalProperty"/>
+  <rdfs:domain rdf:resource="#CollectionRule"/>
+  <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+</owl:DatatypeProperty>
+
+<owl:DatatypeProperty rdf:about="#hasDescription">
+  <rdf:type rdf:resource="http://www.w3.org/2002/07/owl#FunctionalProperty"/>
+  <rdfs:domain rdf:resource="#CollectionRule"/>
+  <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+</owl:DatatypeProperty>
+
+<owl:DatatypeProperty rdf:about="#hasAuthorizedStartHour">
+  <rdf:type rdf:resource="http://www.w3.org/2002/07/owl#FunctionalProperty"/>
+  <rdfs:domain rdf:resource="#CollectionSchedule"/>
+  <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+</owl:DatatypeProperty>
+
+<owl:DatatypeProperty rdf:about="#hasAuthorizedEndHour">
+  <rdf:type rdf:resource="http://www.w3.org/2002/07/owl#FunctionalProperty"/>
+  <rdfs:domain rdf:resource="#CollectionSchedule"/>
+  <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+</owl:DatatypeProperty>
+
+<owl:Class rdf:about="#City">
+  <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+</owl:Class>
+
+<owl:Class rdf:about="#District">
+  <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+</owl:Class>
+
+<owl:Class rdf:about="#Bin">
+  <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+</owl:Class>
+
+<owl:Class rdf:about="#WasteType">
+  <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+</owl:Class>
+
+<owl:Class rdf:about="#Market">
+  <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+</owl:Class>
+
+<owl:Class rdf:about="#MarketDay">
+  <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+</owl:Class>
+
+<owl:Class rdf:about="#SensitiveZone">
+  <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+</owl:Class>
+
+<owl:Class rdf:about="#CollectionRule">
+  <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+</owl:Class>
+
+<owl:Class rdf:about="#CollectionSchedule">
+  <rdfs:subClassOf rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+</owl:Class>
+
+<owl:Class rdf:about="#Hospital">
+  <rdfs:subClassOf rdf:resource="#SensitiveZone"/>
+</owl:Class>
+
+<owl:Class rdf:about="#School">
+  <rdfs:subClassOf rdf:resource="#SensitiveZone"/>
+</owl:Class>
+
+<owl:NamedIndividual rdf:about="#Plastic">
+  <rdf:type rdf:resource="#WasteType"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Paper">
+  <rdf:type rdf:resource="#WasteType"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Glass">
+  <rdf:type rdf:resource="#WasteType"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Organic">
+  <rdf:type rdf:resource="#WasteType"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Metal">
+  <rdf:type rdf:resource="#WasteType"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#General">
+  <rdf:type rdf:resource="#WasteType"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Monday">
+  <rdf:type rdf:resource="#MarketDay"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Tuesday">
+  <rdf:type rdf:resource="#MarketDay"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Wednesday">
+  <rdf:type rdf:resource="#MarketDay"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Thursday">
+  <rdf:type rdf:resource="#MarketDay"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Friday">
+  <rdf:type rdf:resource="#MarketDay"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Saturday">
+  <rdf:type rdf:resource="#MarketDay"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Sunday">
+  <rdf:type rdf:resource="#MarketDay"/>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#MarketPriorityRule">
+  <rdf:type rdf:resource="#CollectionRule"/>
+  <hasConditionType rdf:datatype="http://www.w3.org/2001/XMLSchema#string">market_active</hasConditionType>
+  <hasPriorityAdjustment rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.5</hasPriorityAdjustment>
+  <hasDescription rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Increase bin priority when a nearby market is active.</hasDescription>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#SensitiveZonePriorityRule">
+  <rdf:type rdf:resource="#CollectionRule"/>
+  <hasConditionType rdf:datatype="http://www.w3.org/2001/XMLSchema#string">sensitive_zone</hasConditionType>
+  <hasPriorityAdjustment rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.7</hasPriorityAdjustment>
+  <hasDescription rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Increase bin priority in a sensitive zone.</hasDescription>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Smart_City">
+  <rdf:type rdf:resource="#City"/>
+  <hasDistrict rdf:resource="#D01"/>
+  <hasDistrict rdf:resource="#D02"/>
+  <hasDistrict rdf:resource="#D03"/>
+  <hasDistrict rdf:resource="#D04"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Smart City</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#D01">
+  <rdf:type rdf:resource="#District"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">District 1</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#D02">
+  <rdf:type rdf:resource="#District"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">District 2</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#D03">
+  <rdf:type rdf:resource="#District"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">District 3</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#D04">
+  <rdf:type rdf:resource="#District"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">District 4</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B001">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D01"/>
+  <nearMarket rdf:resource="#Market_D01"/>
+  <hasWasteType rdf:resource="#Plastic"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B001</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B001</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Market_D01">
+  <rdf:type rdf:resource="#Market"/>
+  <hasMarketDay rdf:resource="#Saturday"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Market District 1</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B002">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D01"/>
+  <locatedInSensitiveZone rdf:resource="#Hospital_D01"/>
+  <hasWasteType rdf:resource="#Paper"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B002</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B002</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Hospital_D01">
+  <rdf:type rdf:resource="#Hospital"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Hospital District 1</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B003">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D01"/>
+  <hasWasteType rdf:resource="#Glass"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B003</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B003</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B004">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D01"/>
+  <hasWasteType rdf:resource="#Organic"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B004</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B004</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B005">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D01"/>
+  <hasWasteType rdf:resource="#Metal"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B005</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B005</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B006">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D02"/>
+  <hasWasteType rdf:resource="#General"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B006</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B006</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B007">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D02"/>
+  <hasWasteType rdf:resource="#Plastic"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B007</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B007</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B008">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D02"/>
+  <hasWasteType rdf:resource="#Paper"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B008</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B008</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B009">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D02"/>
+  <hasWasteType rdf:resource="#Glass"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B009</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B009</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B010">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D02"/>
+  <hasWasteType rdf:resource="#Organic"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B010</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B010</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B011">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D03"/>
+  <hasWasteType rdf:resource="#Metal"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B011</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B011</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B012">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D03"/>
+  <hasWasteType rdf:resource="#General"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B012</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B012</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B013">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D03"/>
+  <hasWasteType rdf:resource="#Plastic"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B013</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B013</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B014">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D03"/>
+  <hasWasteType rdf:resource="#Paper"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B014</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B014</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B015">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D03"/>
+  <hasWasteType rdf:resource="#Glass"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B015</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B015</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B016">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D04"/>
+  <hasWasteType rdf:resource="#Organic"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B016</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B016</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B017">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D04"/>
+  <hasWasteType rdf:resource="#Metal"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B017</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B017</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B018">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D04"/>
+  <hasWasteType rdf:resource="#General"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B018</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B018</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B019">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D04"/>
+  <hasWasteType rdf:resource="#Plastic"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B019</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B019</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#B020">
+  <rdf:type rdf:resource="#Bin"/>
+  <locatedIn rdf:resource="#D04"/>
+  <hasWasteType rdf:resource="#Paper"/>
+  <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B020</hasBinId>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B020</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Schedule_D01">
+  <rdf:type rdf:resource="#CollectionSchedule"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Collection schedule D01</hasName>
+  <hasAuthorizedStartHour rdf:datatype="http://www.w3.org/2001/XMLSchema#string">03:30</hasAuthorizedStartHour>
+  <hasAuthorizedEndHour rdf:datatype="http://www.w3.org/2001/XMLSchema#string">09:00</hasAuthorizedEndHour>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#CollectionScheduleRule_D01">
+  <rdf:type rdf:resource="#CollectionRule"/>
+  <appliesToDistrict rdf:resource="#D01"/>
+  <hasSchedule rdf:resource="#Schedule_D01"/>
+  <hasConditionType rdf:datatype="http://www.w3.org/2001/XMLSchema#string">collection_schedule</hasConditionType>
+  <hasDescription rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Authorized collection hours for D01.</hasDescription>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Schedule_D02">
+  <rdf:type rdf:resource="#CollectionSchedule"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Collection schedule D02</hasName>
+  <hasAuthorizedStartHour rdf:datatype="http://www.w3.org/2001/XMLSchema#string">03:30</hasAuthorizedStartHour>
+  <hasAuthorizedEndHour rdf:datatype="http://www.w3.org/2001/XMLSchema#string">09:00</hasAuthorizedEndHour>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#CollectionScheduleRule_D02">
+  <rdf:type rdf:resource="#CollectionRule"/>
+  <appliesToDistrict rdf:resource="#D02"/>
+  <hasSchedule rdf:resource="#Schedule_D02"/>
+  <hasConditionType rdf:datatype="http://www.w3.org/2001/XMLSchema#string">collection_schedule</hasConditionType>
+  <hasDescription rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Authorized collection hours for D02.</hasDescription>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Schedule_D03">
+  <rdf:type rdf:resource="#CollectionSchedule"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Collection schedule D03</hasName>
+  <hasAuthorizedStartHour rdf:datatype="http://www.w3.org/2001/XMLSchema#string">17:00</hasAuthorizedStartHour>
+  <hasAuthorizedEndHour rdf:datatype="http://www.w3.org/2001/XMLSchema#string">02:00</hasAuthorizedEndHour>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#CollectionScheduleRule_D03">
+  <rdf:type rdf:resource="#CollectionRule"/>
+  <appliesToDistrict rdf:resource="#D03"/>
+  <hasSchedule rdf:resource="#Schedule_D03"/>
+  <hasConditionType rdf:datatype="http://www.w3.org/2001/XMLSchema#string">collection_schedule</hasConditionType>
+  <hasDescription rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Authorized collection hours for D03.</hasDescription>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Schedule_D04">
+  <rdf:type rdf:resource="#CollectionSchedule"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Collection schedule D04</hasName>
+  <hasAuthorizedStartHour rdf:datatype="http://www.w3.org/2001/XMLSchema#string">17:00</hasAuthorizedStartHour>
+  <hasAuthorizedEndHour rdf:datatype="http://www.w3.org/2001/XMLSchema#string">02:00</hasAuthorizedEndHour>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#CollectionScheduleRule_D04">
+  <rdf:type rdf:resource="#CollectionRule"/>
+  <appliesToDistrict rdf:resource="#D04"/>
+  <hasSchedule rdf:resource="#Schedule_D04"/>
+  <hasConditionType rdf:datatype="http://www.w3.org/2001/XMLSchema#string">collection_schedule</hasConditionType>
+  <hasDescription rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Authorized collection hours for D04.</hasDescription>
+</owl:NamedIndividual>
+
+
+</rdf:RDF>
