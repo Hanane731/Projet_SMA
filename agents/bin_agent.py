@@ -7,6 +7,14 @@ class BinAgent(Agent):
 
     COLLECTION_THRESHOLD = 80
 
+    # Collecte groupee : un bac deja assez plein (>= 60 %) peut etre
+    # vide avec un bac urgent (>= 80 %) de son quartier, pour
+    # eviter un nouveau trajet quelques heures plus tard.
+    GROUPED_THRESHOLD = 60
+
+    # Un bac a 100 % deborde (le niveau simule est plafonne a 100).
+    OVERFLOW_LEVEL = 100
+
     def __init__(self, bin_object):
         super().__init__(f"Agent_{bin_object.bin_id}")
 
@@ -21,10 +29,22 @@ class BinAgent(Agent):
         # Etat de la demande.
         self.collection_requested = False
         self.alert_pending = False
+        # Bac pris en collecte groupee (pas une demande urgente).
+        self.grouped = False
 
         # Gestion de la mission.
         self.assigned_truck_id = None
         self.collection_in_progress = False
+
+        # Metriques (question 3 du cahier des charges).
+        # overflow_count : nombre de debordements (passages a 100 %).
+        # overflow_steps : nombre de cycles passes en debordement.
+        # collected_fill_levels : remplissage (%) au moment de
+        # chaque collecte.
+        self.overflowing = False
+        self.overflow_count = 0
+        self.overflow_steps = 0
+        self.collected_fill_levels = []
 
     def perceive(self):
         """Lit le niveau de remplissage du bac."""
@@ -36,9 +56,15 @@ class BinAgent(Agent):
         previous_request = self.collection_requested
         fill_level = self.perceive()
 
+        self._update_overflow(fill_level)
+
         self.collection_requested = (
             fill_level >= self.COLLECTION_THRESHOLD
         )
+
+        if self.collection_requested:
+            # Devenu urgent : ce n'est plus une collecte groupee.
+            self.grouped = False
 
         if self.collection_requested and not previous_request:
             self.alert_pending = True
@@ -48,14 +74,48 @@ class BinAgent(Agent):
 
         return self.collection_requested
 
+    def _update_overflow(self, fill_level):
+        """Compte un nouveau debordement et sa duree."""
+
+        if fill_level >= self.OVERFLOW_LEVEL:
+
+            if not self.overflowing:
+                self.overflow_count += 1
+
+            self.overflowing = True
+            self.overflow_steps += 1
+
+        else:
+            self.overflowing = False
+
     def mark_alert_published(self):
         """Confirme la publication de l'alerte MQTT."""
         self.alert_pending = False
 
-    def assign_to_truck(self, truck_id):
-        """Enregistre le camion auquel le bac est affecte."""
+    @property
+    def collectable(self):
+        """Le bac peut etre planifie : demande urgente ou groupee."""
+        return self.collection_requested or self.grouped
 
-        if not self.collection_requested:
+    def set_grouped(self, flag):
+        """
+        Collecte groupee (regle de la ville) : seulement pour un bac
+        sans demande urgente et rempli a GROUPED_THRESHOLD au moins.
+        """
+        self.grouped = bool(
+            flag
+            and not self.collection_requested
+            and self.bin.fill_level >= self.GROUPED_THRESHOLD
+        )
+        return self.grouped
+
+    def assign_to_truck(self, truck_id, force=False):
+        """
+        Enregistre le camion auquel le bac est affecte.
+        force : tournee fixe, le bac est vide meme sans demande.
+        """
+
+        if not self.collectable and not force:
             return False
 
         if self.collection_in_progress:
@@ -98,10 +158,14 @@ class BinAgent(Agent):
             / 100
         )
 
+        self.collected_fill_levels.append(self.bin.fill_level)
+
         self.bin.update_fill_level(0)
+        self.overflowing = False
 
         self.collection_requested = False
         self.alert_pending = False
+        self.grouped = False
 
         self.assigned_truck_id = None
         self.collection_in_progress = False
@@ -133,5 +197,8 @@ class BinAgent(Agent):
             "collection_requested": self.collection_requested,
             "alert_pending": self.alert_pending,
             "assigned_truck_id": self.assigned_truck_id,
-            "collection_in_progress": self.collection_in_progress
+            "collection_in_progress": self.collection_in_progress,
+            "overflowing": self.overflowing,
+            "overflow_count": self.overflow_count,
+            "overflow_steps": self.overflow_steps
         }

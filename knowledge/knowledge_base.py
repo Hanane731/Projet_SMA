@@ -289,16 +289,28 @@ class KnowledgeBase:
     def is_collection_time_allowed(
         self,
         district_id,
-        current_time=None
+        current_time=None,
+        fill_level=None,
+        emergency_threshold=95.0
     ):
         """
         Verifie si l'heure est autorisee pour un quartier.
         Gere aussi les horaires qui passent minuit.
+
+        Derogation d'urgence : si fill_level (en %) atteint
+        emergency_threshold, la collecte est autorisee meme hors
+        horaire, pour eviter un debordement.
         """
 
         schedule = self.get_collection_schedule(
             district_id
         )
+
+        if (
+            fill_level is not None
+            and fill_level >= emergency_threshold
+        ):
+            return True
 
         start = datetime.strptime(
             schedule["start_hour"],

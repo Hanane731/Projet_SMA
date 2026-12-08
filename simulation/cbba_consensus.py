@@ -1,666 +1,387 @@
-
 import math
 
 
 class CBBAConsensus:
     """
-    Gestion du consensus CBBA asynchrone.
+    Observateur PASSIF du consensus CBBA (point D).
 
-    - Ne bloque pas en attendant tous les camions.
-    - Conserve les derniers etats recus.
-    - Accepte les nouvelles demandes sans reinitialiser
-      les affectations existantes.
-    - Ignore les anciennes informations concernant
-      les taches deja collectees.
-    - Verifie les affectations avant de declarer
-      la convergence.
+    Le consensus est distribue : chaque TruckAgent publie son etat
+    sur MQTT avec son propre client, recoit l'etat des autres, les
+    fusionne lui-meme et decide seul de la convergence (voir
+    TruckAgent.consensus_step). Il n'y a pas de planificateur central.
+
+    Cet objet ne lit pas la memoire des camions et ne les commande
+    pas. Il ecoute seulement les messages MQTT publies sur
+    fleet/consensus/state/+ et sma/agent/+/statut pour :
+    - detecter que tous les camions ont converge vers les memes
+      gagnants (metrique et log) ;
+    - compter les iterations de chaque episode ;
+    - suivre les pannes et la reattribution des bacs.
     """
 
-    def __init__(self, truck_agents, max_iterations=20):
+    def __init__(self, truck_ids, max_iterations_per_episode=20):
 
-        if not truck_agents:
-            raise ValueError(
-                "Au moins un TruckAgent est necessaire."
-            )
+        truck_ids = list(truck_ids)
 
-        if max_iterations <= 0:
-            raise ValueError(
-                "max_iterations doit etre positif."
-            )
+        if not truck_ids:
+            raise ValueError("Au moins un camion est necessaire.")
 
-        self.truck_agents = truck_agents
-        self.max_iterations = max_iterations
-
-        self.current_iteration = 0
-        self.converged = False
-        self.max_iterations_reached = False
-
-        self.expected_trucks = {
-            agent.truck.truck_id
-            for agent in truck_agents
-        }
-
-        if len(self.expected_trucks) != len(truck_agents):
+        if len(set(truck_ids)) != len(truck_ids):
             raise ValueError(
                 "Chaque camion doit avoir un identifiant unique."
             )
 
-        # Dernier etat connu de chaque camion.
-        self.latest_states = {}
+        if max_iterations_per_episode <= 0:
+            raise ValueError(
+                "max_iterations_per_episode doit etre positif."
+            )
 
-        # Bacs connus par le systeme.
-        self.bin_agents_by_id = {}
+        # Limite appliquee par chaque camion a chaque episode.
+        # Elle est rappelee ici pour le resume.
+        self.max_iterations_per_episode = max_iterations_per_episode
 
-        # Bacs dont la collecte est terminee.
-        self.completed_task_ids = set()
+        self.expected_trucks = set(truck_ids)
 
-        self.processed_messages = 0
-
-    # =============================================
-    # COPIE D'UN ETAT CBBA
-    # =============================================
-
-    def _copy_state(self, state):
-
-        return {
-            "iteration": state["iteration"],
-            "bundle": list(state["bundle"]),
-            "path": list(state["path"]),
-            "winners": dict(state["winners"]),
-            "winning_bids": dict(state["winning_bids"])
-        }
-
-    # =============================================
-    # SIGNATURE D'UN ETAT
-    # =============================================
-
-    def _get_state_signature(self, state):
-
-        return (
-            state["iteration"],
-            tuple(state["bundle"]),
-            tuple(state["path"]),
-            tuple(sorted(state["winners"].items())),
-            tuple(sorted(state["winning_bids"].items()))
-        )
-
-    # =============================================
-    # INITIALISATION
-    # =============================================
-
-    def initialize(self, bin_agents):
-
-        print("\n========== INITIALISATION CBBA ==========")
-
+        # Dernier etat publie par chaque camion (lu sur MQTT).
         self.latest_states = {}
         self.processed_messages = 0
-        self.completed_task_ids = set()
 
-        self.bin_agents_by_id = {
-            agent.bin.bin_id: agent
-            for agent in bin_agents
-        }
-
-        self.current_iteration = 0
         self.converged = False
         self.max_iterations_reached = False
 
-        for agent in self.truck_agents:
+        # Un episode est ouvert des qu'un camion annonce qu'il
+        # n'a pas (ou plus) converge.
+        self._episode_open = True
 
-            agent.reset_cbba_state()
+        # Iterations de chaque episode qui a converge (au moins
+        # une iteration). Les episodes sans negociation sont
+        # comptes a part.
+        self.convergence_history = []
+        self.trivial_episodes = 0
 
-            bundle = agent.build_cbba_bundle(bin_agents)
+        # Pannes vues par LWT.
+        self.failed_trucks = set()
+        self.failure_events = []
+        self._pending_failure_event = None
 
-            print(
-                f"{agent.truck.truck_id} propose : {bundle}"
-            )
-
-    # =============================================
-    # AJOUT DE NOUVELLES DEMANDES
-    # =============================================
-
-    def add_new_tasks(self, bin_agents):
-        """
-        Ajoute de nouvelles demandes sans supprimer
-        les derniers etats connus des autres camions.
-
-        Les camions peuvent proposer de nouvelles taches
-        meme lorsqu'ils sont en deplacement.
-        """
-
-        self.bin_agents_by_id = {
-            agent.bin.bin_id: agent
-            for agent in bin_agents
+        # Routes confirmees annoncees par les camions.
+        self.confirmed_assignments = {
+            truck_id: [] for truck_id in self.expected_trucks
         }
 
-        active_bin_ids = {
-            agent.bin.bin_id
-            for agent in bin_agents
-            if agent.collection_requested
-        }
-
-        # Un bac peut faire une nouvelle demande
-        # apres une collecte precedente.
-        self.completed_task_ids.difference_update(
-            active_bin_ids
-        )
-
-        added_by_truck = {}
-        any_new_task = False
-
-        for agent in self.truck_agents:
-
-            added_tasks = agent.add_new_tasks(bin_agents)
-
-            added_by_truck[agent.truck.truck_id] = added_tasks
-
-            if added_tasks:
-                any_new_task = True
-
-        if any_new_task:
-
-            self.converged = False
-            self.max_iterations_reached = False
-
-            print(
-                "\n========== NOUVELLES DEMANDES CBBA =========="
-            )
-
-            for truck_id, tasks in added_by_truck.items():
-
-                if tasks:
-                    print(f"{truck_id} propose : {tasks}")
-
-        return added_by_truck
-
     # =============================================
-    # LIBERATION D'UNE TACHE TERMINEE
+    # LECTURE DES MESSAGES MQTT
     # =============================================
 
-    def release_completed_task(self, bin_id):
-        """
-        Supprime une tache terminee des camions
-        et des derniers etats memorises.
-        """
-
-        self.completed_task_ids.add(bin_id)
-
-        for agent in self.truck_agents:
-
-            agent._remove_completed_task(bin_id)
-
-        # Nettoyer les etats MQTT memorises.
-        for message in self.latest_states.values():
-
-            state = message["value"]
-
-            state["bundle"] = [
-                task_id
-                for task_id in state["bundle"]
-                if task_id != bin_id
-            ]
-
-            state["path"] = [
-                task_id
-                for task_id in state["path"]
-                if task_id != bin_id
-            ]
-
-            state["winners"].pop(bin_id, None)
-            state["winning_bids"].pop(bin_id, None)
-
-        self.converged = False
-
-    # =============================================
-    # VALIDATION D'UN MESSAGE
-    # =============================================
-
-    def _is_valid_message(self, message):
-
-        if not isinstance(message, dict):
-            return False
-
-        sender_id = message.get("sender_id")
-        state = message.get("value")
-
-        if sender_id not in self.expected_trucks:
-            return False
+    @staticmethod
+    def _is_valid_state(state):
 
         if not isinstance(state, dict):
             return False
 
         iteration = state.get("iteration")
 
-        if not isinstance(iteration, int):
+        if (
+            not isinstance(iteration, int)
+            or isinstance(iteration, bool)
+            or iteration < 0
+        ):
             return False
 
-        if isinstance(iteration, bool) or iteration < 0:
-            return False
+        return (
+            isinstance(state.get("bundle"), list)
+            and isinstance(state.get("path"), list)
+            and isinstance(state.get("winners"), dict)
+            and isinstance(state.get("winning_bids"), dict)
+        )
 
-        if not isinstance(state.get("bundle"), list):
-            return False
-
-        if not isinstance(state.get("path"), list):
-            return False
-
-        if not isinstance(state.get("winners"), dict):
-            return False
-
-        if not isinstance(state.get("winning_bids"), dict):
-            return False
-
-        for bin_id in state["bundle"] + state["path"]:
-
-            if not isinstance(bin_id, str):
-                return False
-
-        for bin_id, winner_id in state["winners"].items():
-
-            if not isinstance(bin_id, str):
-                return False
-
-            if winner_id not in self.expected_trucks:
-                return False
-
-            if bin_id not in state["winning_bids"]:
-                return False
-
-            try:
-                bid = float(
-                    state["winning_bids"][bin_id]
-                )
-            except (TypeError, ValueError):
-                return False
-
-            if not math.isfinite(bid):
-                return False
-
-        for bid in state["winning_bids"].values():
-
-            try:
-                numeric_bid = float(bid)
-            except (TypeError, ValueError):
-                return False
-
-            if not math.isfinite(numeric_bid):
-                return False
-
-        return True
-
-    # =============================================
-    # NETTOYAGE DES TACHES TERMINEES D'UN ETAT
-    # =============================================
-
-    def _remove_completed_tasks_from_state(self, state):
-
-        completed = self.completed_task_ids
-
-        state["bundle"] = [
-            bin_id
-            for bin_id in state["bundle"]
-            if bin_id not in completed
-        ]
-
-        state["path"] = [
-            bin_id
-            for bin_id in state["path"]
-            if bin_id not in completed
-        ]
-
-        for bin_id in completed:
-
-            state["winners"].pop(bin_id, None)
-            state["winning_bids"].pop(bin_id, None)
-
-    # =============================================
-    # ENREGISTREMENT DES NOUVEAUX ETATS
-    # =============================================
-
-    def update_received_states(self, received_messages):
+    def observe(self, messages):
         """
-        Enregistre les derniers etats disponibles.
-
-        Un ancien message est ignore.
-        Un changement de contenu est accepte meme
-        si le numero d'iteration est identique.
+        Enregistre les etats CBBA recus sur MQTT, puis verifie
+        la convergence globale. Retourne converged.
         """
 
-        updated_senders = set()
+        for message in messages:
 
-        for message in received_messages:
-
-            if not self._is_valid_message(message):
+            if not isinstance(message, dict):
                 continue
 
-            sender_id = message["sender_id"]
+            sender_id = message.get("sender_id")
+            state = message.get("value")
 
-            state = self._copy_state(
-                message["value"]
-            )
+            if sender_id not in self.expected_trucks:
+                continue
 
-            self._remove_completed_tasks_from_state(
-                state
-            )
+            if not self._is_valid_state(state):
+                continue
 
-            previous_message = self.latest_states.get(
-                sender_id
-            )
+            previous = self.latest_states.get(sender_id)
 
-            if previous_message is not None:
+            if (
+                previous is not None
+                and state["iteration"] < previous["iteration"]
+            ):
+                continue
 
-                previous_state = previous_message["value"]
-
-                if (
-                    state["iteration"]
-                    < previous_state["iteration"]
-                ):
-                    continue
-
-                previous_signature = (
-                    self._get_state_signature(previous_state)
-                )
-
-                new_signature = (
-                    self._get_state_signature(state)
-                )
-
-                if previous_signature == new_signature:
-                    continue
-
-            self.latest_states[sender_id] = {
-                "sender_id": sender_id,
-                "value": state
-            }
-
-            updated_senders.add(sender_id)
+            self.latest_states[sender_id] = state
             self.processed_messages += 1
 
-        return updated_senders
+            if not state.get("converged", False):
+                self._episode_open = True
+                self.converged = False
+
+        self._check_convergence()
+
+        return self.converged
 
     # =============================================
-    # VERIFICATION DES AFFECTATIONS
+    # CONVERGENCE GLOBALE (VUE DE L'OBSERVATEUR)
     # =============================================
 
-    def _has_valid_active_assignments(self):
-        """
-        Verifie que chaque demande active possede :
-        - un seul camion gagnant ;
-        - une tache presente dans son chemin ;
-        - aucune duplication dans les chemins.
-        """
+    @staticmethod
+    def _same_bid(bid_a, bid_b):
 
-        active_bin_ids = {
-            bin_id
-            for bin_id, bin_agent
-            in self.bin_agents_by_id.items()
-            if (
-                bin_agent.collection_requested
-                and bin_id not in self.completed_task_ids
+        try:
+            return math.isclose(
+                float(bid_a), float(bid_b),
+                rel_tol=1e-9, abs_tol=1e-9
             )
-        }
-
-        if not active_bin_ids:
-            return True
-
-        agents_by_id = {
-            agent.truck.truck_id: agent
-            for agent in self.truck_agents
-        }
-
-        for bin_id in active_bin_ids:
-
-            declared_winners = set()
-
-            for agent in self.truck_agents:
-
-                winner_id = agent.cbba_winners.get(bin_id)
-
-                if winner_id is not None:
-                    declared_winners.add(winner_id)
-
-            if len(declared_winners) != 1:
-                return False
-
-            winner_id = next(iter(declared_winners))
-
-            winner_agent = agents_by_id.get(winner_id)
-
-            if winner_agent is None:
-                return False
-
-            if bin_id not in winner_agent.cbba_path:
-                return False
-
-            path_owners = [
-                agent.truck.truck_id
-                for agent in self.truck_agents
-                if bin_id in agent.cbba_path
-            ]
-
-            if path_owners != [winner_id]:
-                return False
-
-            bin_agent = self.bin_agents_by_id[bin_id]
-
-            assigned_truck_id = bin_agent.assigned_truck_id
-
-            if (
-                assigned_truck_id is not None
-                and assigned_truck_id != winner_id
-            ):
-                return False
-
-        return True
-
-    # =============================================
-    # VERIFICATION DE LA CONVERGENCE
-    # =============================================
-
-    def _check_convergence(self):
-        """
-        La convergence exige :
-        - les etats des quatre camions ;
-        - des etats suffisamment recents ;
-        - des affectations actives coherentes.
-        """
-
-        all_trucks_known = (
-            set(self.latest_states.keys())
-            == self.expected_trucks
-        )
-
-        if not all_trucks_known:
+        except (TypeError, ValueError):
             return False
 
-        for message in self.latest_states.values():
+    def _states_agree(self):
+        """
+        Tous les camions publient les memes gagnants et les memes
+        offres, et chaque bac est dans le bundle et le chemin de
+        son seul gagnant.
+        """
 
-            if (
-                message["value"]["iteration"]
-                < self.current_iteration
-            ):
+        states = [
+            self.latest_states[truck_id]
+            for truck_id in sorted(self.expected_trucks)
+        ]
+        reference = states[0]
+
+        for state in states[1:]:
+
+            if state["winners"] != reference["winners"]:
                 return False
 
-        if not self._has_valid_active_assignments():
-            return False
+            for bin_id in reference["winners"]:
+                if not self._same_bid(
+                    state["winning_bids"].get(bin_id),
+                    reference["winning_bids"].get(bin_id)
+                ):
+                    return False
 
-        return True
+        for truck_id in self.expected_trucks:
 
-    # =============================================
-    # TRAITEMENT ASYNCHRONE DES ETATS
-    # =============================================
-
-    def process_received_states(self, received_messages):
-        """
-        Traite les messages disponibles sans attendre
-        les reponses de tous les camions.
-        """
-
-        updated_senders = self.update_received_states(
-            received_messages
-        )
-
-        # CORRECTION :
-        # Meme sans nouveau message MQTT, on verifie
-        # si les derniers etats connus permettent
-        # maintenant de confirmer la convergence.
-        if not updated_senders:
-
-            self.converged = self._check_convergence()
-
-            if self.converged:
-
-                print(
-                    "\nCBBA : consensus stable et affectations "
-                    "coherentes."
-                )
-
-            return {
-                "updated": False,
-                "changed": False,
-                "converged": self.converged,
-                "received_trucks": set(
-                    self.latest_states.keys()
-                ),
-                "max_iterations_reached":
-                    self.max_iterations_reached
+            state = self.latest_states[truck_id]
+            owned = {
+                bin_id
+                for bin_id, winner in reference["winners"].items()
+                if winner == truck_id
             }
 
-        any_change = False
+            if set(state["bundle"]) != owned:
+                return False
 
-        known_states = list(
-            self.latest_states.values()
+            if set(state["path"]) != owned:
+                return False
+
+        return True
+
+    def _check_convergence(self):
+
+        self.max_iterations_reached = any(
+            state.get("max_iterations_reached", False)
+            for truck_id, state in self.latest_states.items()
+            if truck_id in self.expected_trucks
         )
 
-        for agent in self.truck_agents:
-
-            own_id = agent.truck.truck_id
-
-            other_states = [
-                message["value"]
-                for message in known_states
-                if message["sender_id"] != own_id
-            ]
-
-            if not other_states:
-                continue
-
-            changed = agent.merge_cbba_states(
-                other_states
-            )
-
-            if changed:
-                any_change = True
-
-        if any_change:
-
+        if set(self.latest_states) != self.expected_trucks:
             self.converged = False
+            return False
 
-            if self.current_iteration < self.max_iterations:
+        all_converged = all(
+            self.latest_states[truck_id].get("converged", False)
+            for truck_id in self.expected_trucks
+        )
 
-                self.current_iteration += 1
+        self.converged = all_converged and self._states_agree()
 
-                for agent in self.truck_agents:
-                    agent.next_cbba_iteration()
+        if self.converged:
+            self._on_convergence()
 
-                print(
-                    "\nCBBA : les affectations ont evolue. "
-                    "Les nouveaux etats doivent etre publies."
-                )
+        return self.converged
 
-            else:
+    def get_episode_iterations(self):
+        """
+        Iterations de l'episode en cours : le plus grand nombre
+        d'iterations annonce par un camion.
+        """
 
-                self.max_iterations_reached = True
-
-                print(
-                    "\nCBBA : nombre maximal d'iterations atteint. "
-                    "Le consensus n'est pas encore confirme."
-                )
-
-        else:
-
-            self.converged = self._check_convergence()
-
-            if self.converged:
-
-                print(
-                    "\nCBBA : consensus stable et affectations "
-                    "coherentes."
-                )
-
-        return {
-            "updated": True,
-            "changed": any_change,
-            "converged": self.converged,
-            "received_trucks": set(
-                self.latest_states.keys()
+        return max(
+            (
+                state.get("episode_iterations", 0)
+                for truck_id, state in self.latest_states.items()
+                if truck_id in self.expected_trucks
             ),
-            "max_iterations_reached":
-                self.max_iterations_reached
+            default=0
+        )
+
+    @property
+    def total_iterations(self):
+        """Iterations cumulees sur tous les episodes."""
+
+        current = (
+            self.get_episode_iterations()
+            if self._episode_open else 0
+        )
+
+        return sum(self.convergence_history) + current
+
+    def _on_convergence(self):
+
+        self.confirmed_assignments = {
+            truck_id: list(
+                self.latest_states[truck_id].get("confirmed", [])
+            )
+            for truck_id in self.expected_trucks
         }
 
-    # =============================================
-    # COMPATIBILITE AVEC L'ANCIENNE METHODE
-    # =============================================
+        if not self._episode_open:
+            return
 
-    def execute_round(self, received_messages):
+        self._episode_open = False
+        iterations = self.get_episode_iterations()
 
-        result = self.process_received_states(
-            received_messages
+        if iterations > 0:
+            self.convergence_history.append(iterations)
+        else:
+            self.trivial_episodes += 1
+
+        print(
+            f"\nObservateur CBBA : tous les camions ont converge "
+            f"({iterations} iteration(s))."
         )
 
-        return result["converged"]
+        event = self._pending_failure_event
+
+        if event is not None:
+
+            winners = self.latest_states[
+                sorted(self.expected_trucks)[0]
+            ]["winners"]
+
+            event["iterations_to_reassign"] = iterations
+            event["reassigned_to"] = {
+                bin_id: winners.get(bin_id)
+                for bin_id in event["released_bins"]
+            }
+            self._pending_failure_event = None
+
+            print(
+                f"Observateur CBBA : reattribution apres la panne "
+                f"de {event['truck_id']} en {iterations} "
+                f"iteration(s) : {event['reassigned_to']}"
+            )
 
     # =============================================
-    # AFFECTATIONS FINALES
+    # PANNE D'UN CAMION (LWT OBSERVE)
+    # =============================================
+
+    def record_failure(self, truck_id, reason="LWT offline"):
+        """
+        Note la panne d'un camion annoncee par son LWT. Les bacs
+        liberes sont lus dans son dernier etat publie. Ce sont les
+        camions eux-memes qui les reattribuent.
+        """
+
+        if truck_id not in self.expected_trucks:
+            return []
+
+        last_state = self.latest_states.get(truck_id) or {}
+        released = list(last_state.get("path", []))
+
+        self.expected_trucks.discard(truck_id)
+        self.failed_trucks.add(truck_id)
+        self.confirmed_assignments.pop(truck_id, None)
+
+        # Il faut de nouveaux etats des camions restants.
+        self.latest_states = {}
+        self._episode_open = True
+        self.converged = False
+
+        event = {
+            "truck_id": truck_id,
+            "reason": reason,
+            "released_bins": released,
+            "iterations_to_reassign": None,
+            "reassigned_to": None
+        }
+
+        self.failure_events.append(event)
+        self._pending_failure_event = event
+
+        print(
+            f"\nObservateur CBBA : panne de {truck_id} ({reason}). "
+            f"Bacs a reattribuer : {released}. "
+            f"Camions restants : {sorted(self.expected_trucks)}"
+        )
+
+        return released
+
+    # =============================================
+    # RESULTATS
     # =============================================
 
     def get_final_assignments(self):
+        """Chemin publie par chaque camion (bacs qu'il gagne)."""
 
         assignments = {}
 
-        for agent in self.truck_agents:
+        for truck_id in sorted(self.expected_trucks):
 
-            truck_id = agent.truck.truck_id
-            winning_bins = []
+            state = self.latest_states.get(truck_id)
 
-            for bin_id in agent.cbba_path:
+            if state is None:
+                assignments[truck_id] = []
+                continue
 
-                if bin_id in self.completed_task_ids:
-                    continue
-
-                if agent.cbba_winners.get(bin_id) != truck_id:
-                    continue
-
-                if bin_id in winning_bins:
-                    continue
-
-                winning_bins.append(bin_id)
-
-            assignments[truck_id] = winning_bins
+            assignments[truck_id] = [
+                bin_id for bin_id in state["path"]
+                if state["winners"].get(bin_id) == truck_id
+            ]
 
         return assignments
-
-    # =============================================
-    # RESUME DU CONSENSUS
-    # =============================================
 
     def get_summary(self):
 
         return {
             "converged": self.converged,
-            "iterations": self.current_iteration,
-            "max_iterations": self.max_iterations,
-            "max_iterations_reached":
-                self.max_iterations_reached,
-            "known_trucks": sorted(
-                self.latest_states.keys()
+            "episode_status": (
+                "converge" if self.converged
+                else "delai maximal atteint"
+                if self.max_iterations_reached
+                else "episode ouvert, en attente de negociation"
             ),
-            "expected_trucks": sorted(
-                self.expected_trucks
-            ),
+            "total_iterations": self.total_iterations,
+            "episode_iterations": self.get_episode_iterations(),
+            "convergence_history": list(self.convergence_history),
+            "trivial_episodes": self.trivial_episodes,
+            "failed_trucks": sorted(self.failed_trucks),
+            "max_iterations_per_episode":
+                self.max_iterations_per_episode,
+            "max_iterations_reached": self.max_iterations_reached,
+            "known_trucks": sorted(self.latest_states),
+            "expected_trucks": sorted(self.expected_trucks),
             "processed_messages": self.processed_messages,
-            "completed_tasks": sorted(
-                self.completed_task_ids
-            ),
-            "assignments": self.get_final_assignments()
+            "assignments": self.get_final_assignments(),
+            "confirmed_assignments": {
+                truck_id: list(bin_ids)
+                for truck_id, bin_ids
+                in self.confirmed_assignments.items()
+            }
         }
+ 

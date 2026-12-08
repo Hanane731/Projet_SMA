@@ -1,0 +1,166 @@
+--- a/knowledge/knowledge_base.py
++++ b/knowledge/knowledge_base.py
+@@ -289,17 +289,29 @@
+     def is_collection_time_allowed(
+         self,
+         district_id,
+-        current_time=None
++        current_time=None,
++        fill_level=None,
++        emergency_threshold=95.0
+     ):
+         """
+         Verifie si l'heure est autorisee pour un quartier.
+         Gere aussi les horaires qui passent minuit.
++
++        Derogation d'urgence : si fill_level (en %) atteint
++        emergency_threshold, la collecte est autorisee meme hors
++        horaire, pour eviter un debordement.
+         """
+ 
+         schedule = self.get_collection_schedule(
+             district_id
+         )
+ 
++        if (
++            fill_level is not None
++            and fill_level >= emergency_threshold
++        ):
++            return True
++
+         start = datetime.strptime(
+             schedule["start_hour"],
+             "%H:%M"
+--- a/agents/truck_agent.py
++++ b/agents/truck_agent.py
+@@ -123,7 +123,8 @@
+ 
+         return self.knowledge_base.is_collection_time_allowed(
+             district_id=district_id,
+-            current_time=self.simulation_time
++            current_time=self.simulation_time,
++            fill_level=bin_agent.bin.fill_level
+         )
+ 
+     def get_request_feasibility(self, bin_agent):
+--- a/main_cbba.py
++++ b/main_cbba.py
+@@ -48,6 +48,9 @@
+ SIMULATION_INTERVAL = 5
+ MISSION_INTERVAL = 5.0
+ 
++# Horloge simulee : minutes simulees ajoutees a chaque cycle.
++SIM_MINUTES_PER_STEP = 10
++
+ 
+ # ==================================================
+ # 2. CREATION DU DEPOT
+@@ -235,6 +238,39 @@
+ 
+ 
+ # ==================================================
++# 10b. HORLOGE SIMULEE
++# ==================================================
++
++_start_hour, _start_minute = map(int, SIMULATION_TIME.split(":"))
++simulation_minutes = _start_hour * 60 + _start_minute
++
++
++def format_sim_time(total_minutes):
++
++    minutes_of_day = int(total_minutes) % (24 * 60)
++
++    return (
++        f"{minutes_of_day // 60:02d}:"
++        f"{minutes_of_day % 60:02d}"
++    )
++
++
++def advance_simulation_clock():
++    """Avance l'horloge et la communique aux TruckAgents."""
++
++    global simulation_minutes
++
++    simulation_minutes += SIM_MINUTES_PER_STEP
++
++    current_time = format_sim_time(simulation_minutes)
++
++    for agent in truck_agents:
++        agent.simulation_time = current_time
++
++    return current_time
++
++
++# ==================================================
+ # 11. AGENTS DE SUPERVISION
+ # ==================================================
+ 
+@@ -431,6 +467,42 @@
+     return True
+ 
+ 
++def retry_deferred_requests():
++    """
++    Re-propose les demandes actives qu'aucun camion n'a encore
++    prises (par exemple un bac hors horaire a l'instant de sa
++    demande, devenu collectable quand l'horloge avance).
++    L'ajout est idempotent : un bac deja planifie est ignore.
++    """
++
++    planned = set()
++
++    for agent in truck_agents:
++        planned.update(agent.cbba_path)
++
++    waiting = [
++        agent.bin.bin_id
++        for agent in bin_agents
++        if agent.collection_requested
++        and agent.bin.bin_id not in planned
++    ]
++
++    if not waiting:
++        return False
++
++    added_tasks = cbba_consensus.add_new_tasks(bin_agents)
++
++    for truck_id, tasks in added_tasks.items():
++
++        if tasks:
++            print(
++                f"{truck_id} : demandes differees "
++                f"reprises {tasks}"
++            )
++
++    return any(added_tasks.values())
++
++
+ # ==================================================
+ # 18. AVANCEMENT DES MISSIONS DES CAMIONS
+ # ==================================================
+@@ -543,6 +615,8 @@
+ 
+         time.sleep(SIMULATION_INTERVAL)
+ 
++        current_sim_time = advance_simulation_clock()
++
+         # ------------------------------------------
+         # A. EVOLUTION DES POUBELLES VIRTUELLES
+         # ------------------------------------------
+@@ -605,6 +679,7 @@
+         print("\n==========================================")
+         print(
+             f"       ETAPE MESA : {model.current_step + 1}"
++            f" | HEURE SIMULEE : {current_sim_time}"
+         )
+         print("==========================================")
+ 
+@@ -647,6 +722,8 @@
+ 
+         new_tasks_added = add_new_collection_requests()
+ 
++        deferred_tasks_added = retry_deferred_requests()
++
+         # ------------------------------------------
+         # G. RECEPTION ET TRAITEMENT DU CONSENSUS
+         # ------------------------------------------

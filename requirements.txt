@@ -1,0 +1,6 @@
+paho-mqtt>=2.0
+mesa>=3.0
+owlready2>=0.45
+matplotlib>=3.7
+pytest>=7.0
+# Broker MQTT local pour les tests (optionnel) : amqtt ou Mosquitto

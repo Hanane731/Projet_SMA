@@ -1,0 +1,188 @@
+--- a/agents/truck_agent.py
++++ b/agents/truck_agent.py
+@@ -17,6 +17,10 @@
+ 
+     SPEED_KMH = 30.0
+ 
++    # Un camion qui ne peut plus prendre un bac plein retourne
++    # au depot pour se vider.
++    RETURN_CAPACITY_THRESHOLD_L = 1000.0
++
+     def __init__(
+         self,
+         truck,
+@@ -72,6 +76,19 @@
+         self.mission_distance_km = 0.0
+         self.mission_completed_count = 0
+ 
++        # Retour au depot, vidage et kilometrage total.
++        self.depot_position = None
++        if (
++            truck.latitude is not None
++            and truck.longitude is not None
++        ):
++            self.depot_position = (
++                truck.latitude,
++                truck.longitude
++            )
++        self.total_distance_km = 0.0
++        self.unload_count = 0
++
+         super().__init__(
+             agent_id=f"Agent_{truck.truck_id}",
+             utility_function=self._calculate_action_utility
+@@ -976,15 +993,112 @@
+         self._normalize_cbba_lists()
+         self._recalculate_cbba_planned_load()
+ 
+-    def advance_mission(self, delta_seconds=5.0):
++    # ==================================================
++    # MISSION - RETOUR AU DEPOT ET VIDAGE
++    # ==================================================
++
++    def needs_unloading(self):
++        """
++        Vrai si le camion, sans tournee en cours, transporte des
++        dechets et ne peut plus prendre un bac plein.
++        """
++
++        if self.depot_position is None:
++            return False
++
++        if self.truck.current_load <= 0:
++            return False
++
++        if self.cbba_path or self.current_target_bin_id is not None:
++            return False
++
++        return (
++            self.truck.remaining_capacity()
++            < self.RETURN_CAPACITY_THRESHOLD_L
++        )
++
++    def move_towards_depot(self, delta_seconds=5.0):
++        """Rejoint le depot puis vide le camion."""
++
++        if self.mission_status != "returning":
++            return False
++
++        current_position = self._get_truck_position()
++
++        remaining_distance = self._distance_between(
++            current_position,
++            self.depot_position
++        )
++
++        distance_to_move = (
++            self.SPEED_KMH * delta_seconds / 3600
++        )
++
++        if (
++            remaining_distance <= 0.001
++            or distance_to_move >= remaining_distance
++        ):
++            self.truck.update_position(
++                self.depot_position[0],
++                self.depot_position[1]
++            )
++
++            self.truck.unload_waste()
++            self.unload_count += 1
++            self.mission_status = "idle"
++
++            return True
++
++        ratio = distance_to_move / remaining_distance
++
++        self.truck.update_position(
++            current_position[0]
++            + ratio * (
++                self.depot_position[0] - current_position[0]
++            ),
++            current_position[1]
++            + ratio * (
++                self.depot_position[1] - current_position[1]
++            )
++        )
++
++        return False
++
++    def _advance_mission_core(self, delta_seconds):
+         if self.mission_status == "idle":
+             self.start_next_mission()
+ 
++            if (
++                self.mission_status == "idle"
++                and self.needs_unloading()
++            ):
++                self.mission_status = "returning"
++
+         if self.mission_status == "moving":
+             return self.move_towards_target(delta_seconds)
+ 
++        if self.mission_status == "returning":
++            self.move_towards_depot(delta_seconds)
++            return False
++
+         return False
+ 
++    def advance_mission(self, delta_seconds=5.0):
++        try:
++            position_before = self._get_truck_position()
++        except ValueError:
++            position_before = None
++
++        result = self._advance_mission_core(delta_seconds)
++
++        if position_before is not None:
++            self.total_distance_km += self._distance_between(
++                position_before,
++                self._get_truck_position()
++            )
++
++        return result
++
+     # ==================================================
+     # RESUMES
+     # ==================================================
+@@ -1021,5 +1135,7 @@
+             "mission_status": self.mission_status,
+             "current_target_bin_id": self.current_target_bin_id,
+             "mission_distance_km": self.mission_distance_km,
+-            "mission_completed_count": self.mission_completed_count
++            "mission_completed_count": self.mission_completed_count,
++            "total_distance_km": self.total_distance_km,
++            "unload_count": self.unload_count
+         }
+--- a/main_cbba.py
++++ b/main_cbba.py
+@@ -46,11 +46,12 @@
+ CBBA_MAX_ITERATIONS = 20
+ 
+ SIMULATION_INTERVAL = 5
+-MISSION_INTERVAL = 5.0
+-
+ # Horloge simulee : minutes simulees ajoutees a chaque cycle.
+ SIM_MINUTES_PER_STEP = 10
+ 
++# Le deplacement des camions utilise la meme duree simulee.
++MISSION_INTERVAL = SIM_MINUTES_PER_STEP * 60.0
++
+ 
+ # ==================================================
+ # 2. CREATION DU DEPOT
+@@ -576,6 +577,14 @@
+             f"{agent.mission_completed_count}"
+         )
+ 
++        print(
++            f"Chargement : {agent.truck.current_load:.0f}"
++            f"/{agent.truck.capacity} L | "
++            f"Vidages : {agent.unload_count} | "
++            f"Distance totale : "
++            f"{agent.total_distance_km:.2f} km"
++        )
++
+ 
+ # ==================================================
+ # 20. DEMARRAGE MQTT

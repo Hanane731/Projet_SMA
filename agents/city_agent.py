@@ -137,6 +137,42 @@ class CityAgent(Agent):
     # 4. DECISION ET SUPERVISION
     # ==========================================
 
+    def apply_grouped_collection(self, planned_bin_ids=()):
+        """
+        Regle de la ville (collecte groupee) : quand un bac d'un
+        quartier demande une collecte (>= 80 %), les bacs du meme
+        quartier deja remplis a 60 % au moins sont proposes aussi.
+        Un camion qui va dans ce quartier les vide en passant, au lieu
+        de revenir quelques heures plus tard pour eux.
+        Un bac deja prevu dans une tournee le reste jusqu'a sa
+        collecte. Retourne les bacs groupes.
+        """
+        districts = {}
+        for agent in self.bin_agents:
+            bin_id = agent.bin.bin_id
+            districts[bin_id] = self.knowledge_base.get_bin_info(
+                bin_id
+            )["district"]
+
+        urgent_districts = {
+            districts[agent.bin.bin_id]
+            for agent in self.bin_agents
+            if agent.collection_requested
+        }
+        planned = set(planned_bin_ids)
+
+        grouped = []
+        for agent in self.bin_agents:
+            bin_id = agent.bin.bin_id
+            keep = (
+                districts[bin_id] in urgent_districts
+                or (agent.grouped and bin_id in planned)
+            )
+            if agent.set_grouped(keep):
+                grouped.append(bin_id)
+
+        return sorted(grouped)
+
     def decide(self):
 
         situation = self.perceive()

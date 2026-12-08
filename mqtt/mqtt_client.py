@@ -4,6 +4,7 @@ import math
 import threading
 import time
 import queue
+import uuid
 from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
@@ -22,8 +23,14 @@ LEVEL_TOPIC = "city/+/bin/+/level"
 ALERT_TOPIC = "city/+/bin/+/alert"
 
 TRUCK_POSITION_TOPIC = "fleet/truck/+/position"
-TRUCK_BID_TOPIC = "fleet/task/+/bid/+"
 TRUCK_ROUTE_TOPIC = "fleet/truck/+/route"
+# Retour d'etat reel du camion (actionneur) apres la commande route :
+# parti, bac vide, retour, vidage... QoS 1 (un changement d'etat ne
+# doit pas se perdre), retenu (dernier etat connu de l'actionneur).
+TRUCK_STATUS_TOPIC = "fleet/truck/+/status"
+TRUCK_EVENTS = (
+    "departed", "collected", "returning", "unloaded", "idle", "failed"
+)
 
 # Nouveau topic pour le consensus CBBA
 CBBA_STATE_TOPIC = "fleet/consensus/state/+"
@@ -265,15 +272,6 @@ def start_mqtt(city):
     position_lock = threading.Lock()
 
     # ----------------------------------------------
-    # OFFRES DES CAMIONS
-    # ----------------------------------------------
-
-    truck_bid_queue = queue.Queue()
-
-    received_bid_keys = set()
-    bid_lock = threading.Lock()
-
-    # ----------------------------------------------
     # ETATS DE CONSENSUS CBBA
     # ----------------------------------------------
 
@@ -287,6 +285,7 @@ def start_mqtt(city):
     # ----------------------------------------------
 
     truck_route_queue = queue.Queue()
+    truck_status_queue = queue.Queue()
     agent_status_queue = queue.Queue()
 
     # ==============================================
@@ -376,8 +375,8 @@ def start_mqtt(city):
                 (LEVEL_TOPIC, 0),
                 (ALERT_TOPIC, 1),
                 (TRUCK_POSITION_TOPIC, 0),
-                (TRUCK_BID_TOPIC, 1),
                 (TRUCK_ROUTE_TOPIC, 1),
+                (TRUCK_STATUS_TOPIC, 1),
                 (CBBA_STATE_TOPIC, 1),
                 (AGENT_STATUS_TOPIC, 1)
             )
@@ -841,6 +840,37 @@ def start_mqtt(city):
                         f"retained={msg.retain}"
                     )
 
+                # Etat reel du camion (retour de l'actionneur).
+                elif message_type == "status":
+
+                    if (
+                        not validate_truck_status(value)
+                        or unit != "truck_status"
+                    ):
+
+                        print(
+                            "Etat camion MQTT invalide :",
+                            msg.topic
+                        )
+
+                        return
+
+                    truck_status_queue.put({
+                        "timestamp": timestamp,
+                        "sender_id": sender_id,
+                        "truck_id": truck_id,
+                        "value": value,
+                        "unit": unit,
+                        "retained": bool(msg.retain)
+                    })
+
+                    print(
+                        f"Etat camion MQTT reçu : {truck_id} | "
+                        f"{value['events']} | "
+                        f"mission={value['mission_status']} | "
+                        f"retained={msg.retain}"
+                    )
+
             except (
                 json.JSONDecodeError,
                 UnicodeDecodeError
@@ -854,128 +884,7 @@ def start_mqtt(city):
             return
 
         # ------------------------------------------
-        # 5. OFFRES DES CAMIONS
-        # ------------------------------------------
-
-        if msg.topic.startswith("fleet/task/"):
-
-            try:
-
-                parts = msg.topic.split("/")
-
-                if (
-                    len(parts) != 5
-                    or parts[0] != "fleet"
-                    or parts[1] != "task"
-                    or parts[3] != "bid"
-                ):
-
-                    return
-
-                bin_id = parts[2]
-                truck_id = parts[4]
-
-                if not bin_id or not truck_id:
-
-                    print(
-                        "Topic d'offre invalide :",
-                        msg.topic
-                    )
-
-                    return
-
-                data = json.loads(
-                    msg.payload.decode()
-                )
-
-                timestamp = data.get("timestamp")
-                sender_id = data.get("sender_id")
-                value = data.get("value")
-                unit = data.get("unit")
-                distance_km = data.get("distance_km")
-                estimated_volume_l = data.get(
-                    "estimated_volume_l"
-                )
-
-                if (
-                    not isinstance(timestamp, str)
-                    or not isinstance(sender_id, str)
-                    or sender_id != truck_id
-                    or isinstance(value, bool)
-                    or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
-                    or unit != "utility_points"
-                    or isinstance(distance_km, bool)
-                    or not isinstance(
-                        distance_km,
-                        (int, float)
-                    )
-                    or not math.isfinite(distance_km)
-                    or distance_km < 0
-                    or isinstance(estimated_volume_l, bool)
-                    or not isinstance(
-                        estimated_volume_l,
-                        (int, float)
-                    )
-                    or not math.isfinite(estimated_volume_l)
-                    or estimated_volume_l < 0
-                ):
-
-                    print(
-                        "Offre MQTT invalide :",
-                        msg.topic
-                    )
-
-                    return
-
-                bid = {
-                    "timestamp": timestamp,
-                    "sender_id": sender_id,
-                    "truck_id": truck_id,
-                    "bin_id": bin_id,
-                    "value": float(value),
-                    "unit": unit,
-                    "distance_km": float(distance_km),
-                    "estimated_volume_l": float(
-                        estimated_volume_l
-                    )
-                }
-
-                bid_key = (
-                    bin_id,
-                    truck_id,
-                    timestamp
-                )
-
-                with bid_lock:
-
-                    if bid_key in received_bid_keys:
-                        return
-
-                    received_bid_keys.add(bid_key)
-
-                    truck_bid_queue.put(bid)
-
-                print(
-                    f"Offre MQTT reçue : {truck_id} -> {bin_id} | "
-                    f"Utilité : {value:.3f} | "
-                    f"Distance : {distance_km:.3f} km"
-                )
-
-            except (
-                json.JSONDecodeError,
-                UnicodeDecodeError
-            ) as error:
-
-                print(
-                    "Offre MQTT invalide :",
-                    error
-                )
-
-            return
-
-        # ------------------------------------------
-        # 6. MESSAGES INDIVIDUELS DES BACS
+        # 5. MESSAGES INDIVIDUELS DES BACS
         # ------------------------------------------
 
         try:
@@ -1113,7 +1022,9 @@ def start_mqtt(city):
 
     client = mqtt.Client(
         mqtt.CallbackAPIVersion.VERSION2,
-        client_id="Python_Projet13_receiver"
+        # Identifiant unique : sur un broker public, deux clients
+        # avec le meme identifiant se deconnectent mutuellement.
+        client_id=f"Python_Projet13_receiver_{uuid.uuid4().hex[:8]}"
     )
 
     client.on_connect = on_connect
@@ -1154,16 +1065,16 @@ def start_mqtt(city):
         truck_position_queue
     )
 
-    client._project_truck_bid_queue = (
-        truck_bid_queue
-    )
-
     client._project_cbba_state_queue = (
         cbba_state_queue
     )
 
     client._project_truck_route_queue = (
         truck_route_queue
+    )
+
+    client._project_truck_status_queue = (
+        truck_status_queue
     )
 
     client._project_agent_status_queue = (
@@ -1253,34 +1164,6 @@ def get_received_truck_positions(
 
 
 # ==================================================
-# RECUPERATION DES OFFRES
-# ==================================================
-
-def get_received_truck_bids(
-    client,
-    max_items=None
-):
-
-    bid_queue = client._project_truck_bid_queue
-    bids = []
-
-    while (
-        max_items is None
-        or len(bids) < max_items
-    ):
-
-        try:
-            bids.append(
-                bid_queue.get_nowait()
-            )
-
-        except queue.Empty:
-            break
-
-    return bids
-
-
-# ==================================================
 # RECUPERATION DES ETATS CBBA
 # ==================================================
 
@@ -1334,6 +1217,32 @@ def get_received_truck_routes(
             break
 
     return routes
+
+
+# ==================================================
+# RECUPERATION DES ETATS REELS DES CAMIONS
+# ==================================================
+
+def get_received_truck_statuses(
+    client,
+    max_items=None
+):
+
+    status_queue = client._project_truck_status_queue
+    statuses = []
+
+    while (
+        max_items is None
+        or len(statuses) < max_items
+    ):
+
+        try:
+            statuses.append(status_queue.get_nowait())
+
+        except queue.Empty:
+            break
+
+    return statuses
 
 
 # ==================================================
@@ -1435,6 +1344,113 @@ def publish_truck_position(
 # PUBLICATION DES ITINERAIRES DES CAMIONS
 # ==================================================
 
+def validate_truck_status(value):
+    """
+    Etat reel d'un camion :
+    {
+        "events": ["collected", "departed"],
+        "mission_status": "moving",
+        "target": "B004",
+        "departed_to": ["B004"],   (departs depuis le dernier etat)
+        "bin_id": "B002",          (bac vide, ou null)
+        "load_l": 1840.0,
+        "route": ["B004", "B007"]
+    }
+    """
+
+    if not isinstance(value, dict):
+        return False
+
+    events = value.get("events")
+
+    if (
+        not isinstance(events, list)
+        or not events
+        or not all(event in TRUCK_EVENTS for event in events)
+    ):
+        return False
+
+    if not isinstance(value.get("mission_status"), str):
+        return False
+
+    for key in ("target", "bin_id"):
+        item = value.get(key)
+        if item is not None and not isinstance(item, str):
+            return False
+
+    load = value.get("load_l")
+
+    if (
+        isinstance(load, bool)
+        or not isinstance(load, (int, float))
+        or not math.isfinite(load)
+        or load < 0
+    ):
+        return False
+
+    for key in ("route", "departed_to"):
+        items = value.get(key, [])
+        if not isinstance(items, list) or not all(
+            isinstance(item, str) for item in items
+        ):
+            return False
+
+    return "route" in value
+
+
+def publish_truck_status(
+    client,
+    truck_id,
+    status,
+    timeout=5
+):
+    """
+    Retour d'etat reel du camion apres la commande de tournee
+    (section 6.2, point 7) : fleet/truck/{id}/status, QoS 1, retenu.
+    """
+
+    if not truck_id:
+        raise ValueError("Identifiant du camion obligatoire.")
+
+    if not validate_truck_status(status):
+        raise ValueError("Etat du camion invalide.")
+
+    topic = f"fleet/truck/{truck_id}/status"
+
+    payload = {
+        "timestamp": current_timestamp(),
+        "sender_id": truck_id,
+        "value": status,
+        "unit": "truck_status"
+    }
+
+    info = client.publish(
+        topic,
+        json.dumps(payload),
+        qos=1,
+        retain=True
+    )
+
+    if info.rc != mqtt.MQTT_ERR_SUCCESS:
+        raise RuntimeError(
+            f"Échec de publication de l'état de {truck_id}."
+        )
+
+    info.wait_for_publish(timeout=timeout)
+
+    if not info.is_published():
+        raise TimeoutError(
+            f"Publication de l'état non confirmée pour {truck_id}."
+        )
+
+    print(
+        f"Etat camion publié : {truck_id} -> {status['events']} | "
+        f"QoS 1 | retain=True"
+    )
+
+    return True
+
+
 def publish_truck_route(
     client,
     truck_id,
@@ -1502,98 +1518,6 @@ def publish_truck_route(
 
 
 # ==================================================
-# PUBLICATION DES OFFRES DES CAMIONS
-# ==================================================
-
-def publish_truck_bid(
-    client,
-    truck_id,
-    bin_id,
-    utility,
-    distance_km,
-    estimated_volume_l,
-    timeout=5
-):
-
-    if not truck_id or not bin_id:
-
-        raise ValueError(
-            "Identifiants du camion et du bac obligatoires."
-        )
-
-    values = (
-        utility,
-        distance_km,
-        estimated_volume_l
-    )
-
-    if any(
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(value)
-        for value in values
-    ):
-
-        raise ValueError(
-            "Valeurs numériques de l'offre invalides."
-        )
-
-    if (
-        distance_km < 0
-        or estimated_volume_l < 0
-    ):
-
-        raise ValueError(
-            "Distance et volume doivent être positifs."
-        )
-
-    topic = (
-        f"fleet/task/{bin_id}/bid/{truck_id}"
-    )
-
-    payload = {
-        "timestamp": current_timestamp(),
-        "sender_id": truck_id,
-        "value": float(utility),
-        "unit": "utility_points",
-        "distance_km": float(distance_km),
-        "estimated_volume_l": float(
-            estimated_volume_l
-        )
-    }
-
-    info = client.publish(
-        topic,
-        json.dumps(payload),
-        qos=1,
-        retain=False
-    )
-
-    if info.rc != mqtt.MQTT_ERR_SUCCESS:
-
-        raise RuntimeError(
-            f"Échec de publication de l'offre "
-            f"{truck_id} pour {bin_id}."
-        )
-
-    info.wait_for_publish(timeout=timeout)
-
-    if not info.is_published():
-
-        raise TimeoutError(
-            f"Publication MQTT non confirmée pour "
-            f"l'offre {truck_id} -> {bin_id}."
-        )
-
-    print(
-        f"Offre publiée avec QoS 1 : {topic} | "
-        f"Utilité : {utility:.3f}"
-    )
-
-    return True
-
-
-# ==================================================
 # PUBLICATION D'UN ETAT DE CONSENSUS CBBA
 # ==================================================
 
@@ -1646,6 +1570,17 @@ def publish_cbba_state(
         },
         "unit": "cbba_state"
     }
+
+    # Decision locale du camion (consensus distribue) : lue par
+    # les observateurs, ignoree par les anciens lecteurs.
+    for key in (
+        "converged",
+        "episode_iterations",
+        "max_iterations_reached",
+        "confirmed"
+    ):
+        if key in state:
+            payload["value"][key] = state[key]
 
     info = client.publish(
         topic,
