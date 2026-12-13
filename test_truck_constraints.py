@@ -352,3 +352,16 @@ def test_truck_status_message_is_validated_and_retained():
     client = FakeClient()
     publish_truck_status(client, "T001", good)
     assert client.calls == [("fleet/truck/T001/status", 1, True)]
+
+
+def test_actuator_follows_route_command():
+    agent = make_truck(ScheduleKnowledgeBase())
+    assert agent.pop_actuator_status()["actuator_active"] is False
+    agent.current_target_bin_id = "B001"
+    agent.mission_status = "moving"
+    agent._actuator_departures.append("B001")
+    status = agent.pop_actuator_status()
+    assert status["actuator_active"] is True
+    assert agent.actuator.get_status()
+    agent.truck.available = False
+    assert agent.pop_actuator_status()["actuator_active"] is False

@@ -237,30 +237,19 @@
 <owl:NamedIndividual rdf:about="#B001">
   <rdf:type rdf:resource="#Bin"/>
   <locatedIn rdf:resource="#D01"/>
-  <nearMarket rdf:resource="#Market_D01"/>
   <hasWasteType rdf:resource="#Plastic"/>
+  <nearMarket rdf:resource="#Market_D01"/>
   <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B001</hasBinId>
   <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B001</hasName>
-</owl:NamedIndividual>
-
-<owl:NamedIndividual rdf:about="#Market_D01">
-  <rdf:type rdf:resource="#Market"/>
-  <hasMarketDay rdf:resource="#Saturday"/>
-  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Market District 1</hasName>
 </owl:NamedIndividual>
 
 <owl:NamedIndividual rdf:about="#B002">
   <rdf:type rdf:resource="#Bin"/>
   <locatedIn rdf:resource="#D01"/>
-  <locatedInSensitiveZone rdf:resource="#Hospital_D01"/>
   <hasWasteType rdf:resource="#Paper"/>
+  <locatedInSensitiveZone rdf:resource="#Hospital_D01"/>
   <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B002</hasBinId>
   <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B002</hasName>
-</owl:NamedIndividual>
-
-<owl:NamedIndividual rdf:about="#Hospital_D01">
-  <rdf:type rdf:resource="#Hospital"/>
-  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Hospital District 1</hasName>
 </owl:NamedIndividual>
 
 <owl:NamedIndividual rdf:about="#B003">
@@ -339,6 +328,7 @@
   <rdf:type rdf:resource="#Bin"/>
   <locatedIn rdf:resource="#D03"/>
   <hasWasteType rdf:resource="#General"/>
+  <locatedInSensitiveZone rdf:resource="#School_D03"/>
   <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B012</hasBinId>
   <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B012</hasName>
 </owl:NamedIndividual>
@@ -405,6 +395,30 @@
   <hasWasteType rdf:resource="#Paper"/>
   <hasBinId rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B020</hasBinId>
   <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">B020</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Market_D01">
+  <rdf:type rdf:resource="#Market"/>
+  <hasMarketDay rdf:resource="#Saturday"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Market District 1</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#Hospital_D01">
+  <rdf:type rdf:resource="#Hospital"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Hospital District 1</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#School_D03">
+  <rdf:type rdf:resource="#School"/>
+  <hasName rdf:datatype="http://www.w3.org/2001/XMLSchema#string">School District 3</hasName>
+</owl:NamedIndividual>
+
+<owl:NamedIndividual rdf:about="#OrganicWastePriorityRule">
+  <rdf:type rdf:resource="#CollectionRule"/>
+  <appliesToWasteType rdf:resource="#Organic"/>
+  <hasConditionType rdf:datatype="http://www.w3.org/2001/XMLSchema#string">waste_type</hasConditionType>
+  <hasPriorityAdjustment rdf:datatype="http://www.w3.org/2001/XMLSchema#decimal">0.3</hasPriorityAdjustment>
+  <hasDescription rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Increase bin priority for organic waste (fast decay).</hasDescription>
 </owl:NamedIndividual>
 
 <owl:NamedIndividual rdf:about="#Schedule_D01">

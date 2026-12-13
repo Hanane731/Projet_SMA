@@ -13,6 +13,7 @@ règles d'attribution que python -m experiments.run_all.
 from dataclasses import dataclass
 
 from game.instance import Instance, Task, TruckSpec
+from game.utility import haversine_km
 
 DAY_MIN = 24 * 60
 
@@ -65,16 +66,21 @@ class LiveWorld:
         Même instance que World.instance, mais avec l'état réel
         des bacs (niveaux lus par les BinAgent).
         """
+        any_agent = next(iter(self.truck_agents.values()))
         tasks = {}
         for t in task_ids:
             agent = self.bin_agents[t]
             fill = agent.bin.fill_level
+            # Prevision a l'arrivee directe depuis le depot.
+            minutes = haversine_km(
+                *self.depot, agent.bin.latitude, agent.bin.longitude
+            ) / any_agent.SPEED_KMH * 60.0
             tasks[t] = Task(
                 t, agent.bin.latitude, agent.bin.longitude,
                 weight=float(
                     self.kb.calculate_bin_priority(t, self.day)["priority"]
                 ),
-                fill=fill / 100.0,
+                fill=agent.predicted_fill(minutes) / 100.0,
                 volume=agent.bin.capacity * fill / 100.0,
                 district=self.bins[t].district,
             )
@@ -88,7 +94,6 @@ class LiveWorld:
                 c, truck.remaining_capacity(), *self.depot
             )
 
-        any_agent = next(iter(self.truck_agents.values()))
         return Instance(
             depot=self.depot,
             tasks=tasks,

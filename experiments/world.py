@@ -8,6 +8,7 @@ import random
 from dataclasses import dataclass, field
 
 from game.instance import Instance, Task, TruckSpec
+from game.utility import haversine_km
 from knowledge.knowledge_base import KnowledgeBase
 
 from experiments import config as cfg
@@ -145,6 +146,12 @@ class World:
             else:
                 b.overflowing = False
 
+    def predicted_fill(self, b, day):
+        """Remplissage prevu (%) a l'arrivee d'un camion parti du depot,
+        avec la vitesse moyenne du modele (celle que connait BinAgent)."""
+        minutes = haversine_km(*self.depot, b.lat, b.lon) / cfg.SPEED_KMH * 60.0
+        return min(100.0, b.fill + self.hourly_rate(b, day) * minutes / 60.0)
+
     # ------------------------------------------------------------
     def instance(self, minute, task_ids, truck_ids):
         """
@@ -158,7 +165,9 @@ class World:
             tasks[t] = Task(
                 t, b.lat, b.lon,
                 weight=self.priority(t, day),
-                fill=b.fill / 100.0,
+                # Prevision : remplissage a l'arrivee directe depuis
+                # le depot (comme TruckAgent.predicted_fill_at_arrival).
+                fill=self.predicted_fill(b, day) / 100.0,
                 volume=b.volume,
                 district=b.district,
             )

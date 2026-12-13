@@ -58,6 +58,12 @@ Les topics principaux sont les suivants :
 | `sma/agent/{id}/statut` | 1 | oui | présence `online` / `offline` ; `offline` est le LWT, envoyé par le broker en cas de panne |
 | `sma/poubelles/test/Projet13/mesures` | 0 | non | mesures des capteurs Wokwi |
 
+Le programme principal s'abonne aux bacs avec le joker `city/#`
+(QoS 1) : un seul abonnement reçoit les topics `level` et `alert` de
+tous les quartiers. Tous les messages ont le même en-tête JSON,
+défini par la classe `Message` (`mqtt/message.py`) :
+`timestamp`, `sender_id`, `value`, `unit`.
+
 ## 3. Capteurs Wokwi
 
 Les trois capteurs simulés dans Wokwi (ESP32) envoient leurs mesures sur le
@@ -72,7 +78,11 @@ Le programme associe `POU_01` → `B001`, `POU_02` → `B002` et `POU_03` → `B
 (dans `start_mqtt`, fichier `mqtt/mqtt_client.py`). Chaque niveau doit être
 compris entre 0 et 100. Le programme le republie ensuite sur le topic `level`
 du bac. Les 17 autres bacs sont des bacs virtuels qui se remplissent dans la
-simulation.
+simulation, avec le même modèle que `run_all` : 7,5 %/h multiplié par le
+facteur du quartier, du week-end et du jour de marché, avec un bruit
+aléatoire (`simulation/bin_simulator.py`). Si un capteur Wokwi n'envoie
+rien pendant 30 secondes, son bac est simulé de la même façon ; dès
+qu'une mesure arrive, la vraie valeur est reprise.
 
 Pour tester sans Wokwi, publiez le même message à la main, par exemple :
 
@@ -104,14 +114,18 @@ Elle correspond à 10 minutes simulées. Arrêtez la simulation avec Ctrl+C.
 
 À chaque étape, le programme fait ceci :
 
-1. les bacs se remplissent et publient leur niveau. Le CityAgent applique la
-   règle de collecte groupée : les bacs ≥ 60 % d'un quartier où un bac est
-   urgent (≥ 80 %) peuvent être vidés en même temps ;
+1. les bacs se remplissent et publient leur niveau. Chaque BinAgent met à
+   jour sa vitesse de remplissage (moyenne lissée), qui sert à prédire le
+   remplissage à l'arrivée du camion dans l'utilité. Le CityAgent applique
+   la règle de collecte groupée : les bacs ≥ 60 % d'un quartier où un bac
+   est urgent (≥ 80 %) peuvent être vidés en même temps ;
 2. les camions échangent leurs états CBBA jusqu'à la convergence ;
 3. chaque camion publie sa route confirmée (la commande) ;
 4. les camions avancent, puis publient leur état réel ;
-5. le superviseur vérifie que chaque départ fait partie de la route
-   commandée (ligne `Retour actionneur … conforme`).
+5. l'actionneur de chaque camion (`models/actuator.py`) suit la commande :
+   actif pendant la tournée, inactif au dépôt. Le superviseur vérifie que
+   chaque départ fait partie de la route commandée (ligne
+   `Retour actionneur … conforme`).
 
 ### 4.1 Montrer chaque scénario en direct (`--scenario`)
 
@@ -194,7 +208,9 @@ faux clients. Les tests principaux sont les suivants :
 | `test_truck_constraints.py` | horaires à l'arrivée, urgence à 95 %, T_max, retour au dépôt, ordre de visite par urgence, retour d'état du camion |
 | `test_game.py` | utilité, optimum, Nash, Shapley, cœur |
 | `test_experiments.py` | simulateur, stratégies et métriques du mode expériences |
-| `test_grouped_collection.py` | collecte groupée : seuil 60 %, même quartier qu'un bac urgent, avant / après |
+| `test_grouped_collection.py` | collecte groupée : seuil 60 %, même quartier qu'un bac urgent, avant / après ; remplissage prédit ; type de déchet et école dans w_b |
+| `test_mqtt_message.py` | classe `Message` : en-tête commun, lecture d'un message invalide |
+| `test_bin_simulator.py` | remplissage de la démo : quartier, week-end, marché ; bacs Wokwi simulés seulement si le capteur est silencieux |
 | `test_live_scenarios.py` | `--scenario` : mêmes tournées qu'en mode expériences, exécution par les vrais camions, tournée fixe |
 
 ## 7. Base de connaissances
@@ -203,7 +219,8 @@ L'ontologie `knowledge/waste_collection.owl` contient :
 
 - les quartiers et leurs horaires de collecte ;
 - les bacs et leurs priorités w_b ;
-- les règles de jour de marché et de zone sensible ;
+- les règles de jour de marché, de zone sensible (hôpital, école) et de
+  type de déchet (organique) ;
 - la dérogation d'urgence à 95 %.
 
 Elle est décrite dans [`knowledge/KNOWLEDGE_BASE.md`](knowledge/KNOWLEDGE_BASE.md).
@@ -214,7 +231,7 @@ Elle est décrite dans [`knowledge/KNOWLEDGE_BASE.md`](knowledge/KNOWLEDGE_BASE.
 |---|---|
 | `agents/` | BinAgent, TruckAgent (CBBA), DepotAgent, CityAgent |
 | `models/` | objets du domaine : bac, camion, quartier, ville, dépôt, capteur, actionneur |
-| `mqtt/` | client MQTT, validation des messages, connexion propre à chaque camion (`truck_presence.py`) |
+| `mqtt/` | client MQTT, classe `Message`, classe `MqttClient` (connexion d'un agent avec LWT) et sa sous-classe `TruckPresence` pour chaque camion |
 | `simulation/` | modèle Mesa, observateur passif du consensus, distances et déplacements |
 | `knowledge/` | création, remplissage et lecture de l'ontologie OWL |
 | `game/` | théorie des jeux : utilité, optimum exact, Nash, PoA, coalitions, Shapley, Jain |

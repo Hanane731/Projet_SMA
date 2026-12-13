@@ -7,7 +7,7 @@ individus et leurs propriétés, donc Java n'est pas nécessaire.
 | Fichier | Rôle |
 |---|---|
 | `create_ontology.py` | crée le schéma : classes, propriétés, types de déchets, jours, règles de priorité |
-| `populate_ontology.py` | ajoute les individus : ville, quartiers, 20 bacs, marché, hôpital, horaires |
+| `populate_ontology.py` | ajoute les individus : ville, quartiers, 20 bacs, marché, hôpital, école, règle sur les déchets organiques, horaires |
 | `knowledge_base.py` | classe `KnowledgeBase`, utilisée par les agents et par le mode expériences |
 | `waste_collection.owl` | le fichier produit (RDF/XML), IRI `http://www.example.org/waste_collection.owl` |
 
@@ -31,8 +31,8 @@ python knowledge/knowledge_base.py     # affiche les priorités et les horaires
 | `MarketDay` | Thing | les 7 jours, de `Monday` à `Sunday` |
 | `SensitiveZone` | Thing | (classe mère) |
 | `Hospital` | SensitiveZone | `Hospital_D01` |
-| `School` | SensitiveZone | aucun pour l'instant |
-| `CollectionRule` | Thing | 2 règles de priorité et 4 règles d'horaire (voir plus bas) |
+| `School` | SensitiveZone | `School_D03` |
+| `CollectionRule` | Thing | 3 règles de priorité et 4 règles d'horaire (voir plus bas) |
 | `CollectionSchedule` | Thing | `Schedule_D01` … `Schedule_D04` |
 
 ## 2. Propriétés objet (relations)
@@ -44,10 +44,10 @@ python knowledge/knowledge_base.py     # affiche les priorités et les horaires
 | `hasWasteType` | Bin → WasteType (fonctionnelle) | type de déchets du bac |
 | `nearMarket` | Bin → Market | B001 → Market_D01 |
 | `hasMarketDay` | Market → MarketDay | Market_D01 → Saturday |
-| `locatedInSensitiveZone` | Bin → SensitiveZone | B002 → Hospital_D01 |
+| `locatedInSensitiveZone` | Bin → SensitiveZone | B002 → Hospital_D01, B012 → School_D03 |
 | `appliesToDistrict` | CollectionRule → District | règle d'horaire → quartier |
 | `hasSchedule` | CollectionRule → CollectionSchedule | règle d'horaire → plage horaire |
-| `appliesToWasteType` | CollectionRule → WasteType | définie dans le schéma, pas encore utilisée |
+| `appliesToWasteType` | CollectionRule → WasteType | OrganicWastePriorityRule → Organic |
 
 ## 3. Propriétés de données
 
@@ -55,8 +55,8 @@ python knowledge/knowledge_base.py     # affiche les priorités et les horaires
 |---|---|---|---|
 | `hasName` | tous | str | `"District 1"` |
 | `hasBinId` | Bin | str | `"B001"` |
-| `hasConditionType` | CollectionRule | str | `market_active`, `sensitive_zone`, `collection_schedule` |
-| `hasPriorityAdjustment` | CollectionRule | float | 0.5 ou 0.7 |
+| `hasConditionType` | CollectionRule | str | `market_active`, `sensitive_zone`, `waste_type`, `collection_schedule` |
+| `hasPriorityAdjustment` | CollectionRule | float | 0.5, 0.7 ou 0.3 |
 | `hasDescription` | CollectionRule | str | texte de la règle |
 | `hasAuthorizedStartHour` | CollectionSchedule | str `HH:MM` | `"03:30"` |
 | `hasAuthorizedEndHour` | CollectionSchedule | str `HH:MM` | `"09:00"` |
@@ -66,7 +66,8 @@ python knowledge/knowledge_base.py     # affiche les priorités et les horaires
 | Règle (individu) | `hasConditionType` | `hasPriorityAdjustment` | Condition |
 |---|---|---|---|
 | `MarketPriorityRule` | `market_active` | +0.5 | le bac est près d'un marché (`nearMarket`) et le jour simulé est un jour de ce marché (`hasMarketDay`) |
-| `SensitiveZonePriorityRule` | `sensitive_zone` | +0.7 | le bac est dans une zone sensible (`locatedInSensitiveZone`) |
+| `SensitiveZonePriorityRule` | `sensitive_zone` | +0.7 | le bac est dans une zone sensible (`locatedInSensitiveZone`) : hôpital ou école |
+| `OrganicWastePriorityRule` | `waste_type` | +0.3 | le type de déchets du bac (`hasWasteType`) est visé par la règle (`appliesToWasteType` = Organic) : les déchets organiques se dégradent vite (odeurs, insectes) |
 
 `KnowledgeBase.calculate_bin_priority(bin_id, jour)` calcule le poids w_b :
 
@@ -74,10 +75,11 @@ python knowledge/knowledge_base.py     # affiche les priorités et les horaires
 w_b = 1.0 (priorité de base)
       + 0.5 si un marché proche est actif ce jour-là
       + 0.7 si le bac est dans une zone sensible
+      + 0.3 si son type de déchets est organique
 ```
 
 La valeur de chaque bonus est lue dans l'ontologie avec
-`get_rule_adjustment(condition_type)`. Pour changer un bonus, il suffit de
+`get_rule_adjustment(condition_type)` et `get_waste_type_adjustment(bin_id)`. Pour changer un bonus, il suffit de
 modifier le fichier OWL, sans toucher au code. On obtient ces valeurs (vérifiées
 avec `knowledge_base.py`) :
 
@@ -85,10 +87,12 @@ avec `knowledge_base.py`) :
 |---|---|---|---|
 | B001 | 1.0 | **1.5** | marché du samedi |
 | B002 | **1.7** | **1.7** | hôpital (tous les jours) |
-| B003 à B020 | 1.0 | 1.0 | aucune règle |
+| B012 | **1.7** | **1.7** | école (tous les jours) |
+| B004, B010, B016 | **1.3** | **1.3** | déchets organiques |
+| autres bacs | 1.0 | 1.0 | aucune règle |
 
 w_b entre dans l'utilité d'un camion c :
-U_c = Σ_b w_b · f_b − c · δ, où f_b est le remplissage du bac (de 0 à 1) et δ la
+U_c = Σ_b w_b · f_b − c · δ, où f_b est le remplissage du bac (de 0 à 1) prévu à l'arrivée du camion et δ la
 distance de la tournée, retour au dépôt compris. Un bac prioritaire
 rapporte donc plus. Il est servi plus tôt, ou par un camion plus loin.
 Le calcul est fait dans `TruckAgent.calculate_request_utility`, dans les
@@ -137,8 +141,6 @@ l'ontologie.
 Ces limites ne sont pas des erreurs : le programme fonctionne. Ce sont des
 améliorations possibles, mais facultatives.
 
-- `School` et `appliesToWasteType` sont définis dans le schéma, mais aucun
-  individu ne les utilise.
 - Les deux règles de priorité sont écrites dans `create_ontology.py` **et**
   dans `populate_ontology.py`. Ce n'est pas grave, car `get_or_create`
   évite les doublons.

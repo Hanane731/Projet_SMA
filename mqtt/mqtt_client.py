@@ -5,9 +5,10 @@ import threading
 import time
 import queue
 import uuid
-from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
+
+from mqtt.message import Message, current_timestamp
 
 
 # ==================================================
@@ -21,6 +22,12 @@ WOKWI_TOPIC = "sma/poubelles/test/Projet13/mesures"
 
 LEVEL_TOPIC = "city/+/bin/+/level"
 ALERT_TOPIC = "city/+/bin/+/alert"
+# Supervision de toute la ville avec le joker # (plusieurs niveaux) :
+# niveaux et alertes de tous les quartiers et de tous les bacs, et
+# tout sous-topic ajoute plus tard sous city/. Abonnement en QoS 1 :
+# le broker livre chaque message avec min(QoS publie, QoS abonne),
+# donc les niveaux restent en QoS 0 et les alertes en QoS 1.
+CITY_TOPIC = "city/#"
 
 TRUCK_POSITION_TOPIC = "fleet/truck/+/position"
 TRUCK_ROUTE_TOPIC = "fleet/truck/+/route"
@@ -43,10 +50,6 @@ APPLICATION_STATUS_TOPIC = (
 )
 
 
-def current_timestamp():
-    """Retourne la date et l'heure UTC."""
-
-    return datetime.now(timezone.utc).isoformat()
 
 
 # ==================================================
@@ -74,12 +77,11 @@ def publish_agent_status(
 
     topic = f"sma/agent/{agent_id}/statut"
 
-    payload = {
-        "timestamp": current_timestamp(),
-        "sender_id": agent_id,
-        "value": status,
-        "unit": "status"
-    }
+    payload = Message(
+        sender_id=agent_id,
+        value=status,
+        unit="status"
+    ).to_dict()
 
     info = client.publish(
         topic,
@@ -288,6 +290,10 @@ def start_mqtt(city):
     truck_status_queue = queue.Queue()
     agent_status_queue = queue.Queue()
 
+    # Heure (time.monotonic) de la dernière mesure Wokwi
+    # valide reçue pour chaque bac physique.
+    wokwi_last_seen = {}
+
     # ==============================================
     # PUBLICATION D'UN NIVEAU DE BAC
     # ==============================================
@@ -314,12 +320,11 @@ def start_mqtt(city):
             f"city/{district_id}/bin/{bin_id}/level"
         )
 
-        payload = {
-            "timestamp": current_timestamp(),
-            "sender_id": sender_id,
-            "value": float(level),
-            "unit": "%"
-        }
+        payload = Message(
+            sender_id=sender_id,
+            value=float(level),
+            unit="%"
+        ).to_dict()
 
         info = client.publish(
             topic,
@@ -372,8 +377,7 @@ def start_mqtt(city):
 
             subscriptions = (
                 (WOKWI_TOPIC, 0),
-                (LEVEL_TOPIC, 0),
-                (ALERT_TOPIC, 1),
+                (CITY_TOPIC, 1),
                 (TRUCK_POSITION_TOPIC, 0),
                 (TRUCK_ROUTE_TOPIC, 1),
                 (TRUCK_STATUS_TOPIC, 1),
@@ -507,6 +511,10 @@ def start_mqtt(city):
                         fill_level,
                         sender_id=f"sensor-{sensor_id}"
                     )
+
+                    wokwi_last_seen[
+                        sensor_mapping[sensor_id]
+                    ] = time.monotonic()
 
             except (
                 json.JSONDecodeError,
@@ -905,20 +913,10 @@ def start_mqtt(city):
             bin_id = parts[3]
             message_type = parts[4]
 
-            data = json.loads(
-                msg.payload.decode()
-            )
+            # Schema JSON commun (mqtt/message.py).
+            message = Message.from_json(msg.payload)
 
-            timestamp = data.get("timestamp")
-            sender_id = data.get("sender_id")
-            value = data.get("value")
-            unit = data.get("unit")
-
-            if (
-                not isinstance(timestamp, str)
-                or not isinstance(sender_id, str)
-                or not sender_id
-            ):
+            if message is None:
 
                 print(
                     "En-tête JSON MQTT invalide :",
@@ -926,6 +924,11 @@ def start_mqtt(city):
                 )
 
                 return
+
+            timestamp = message.timestamp
+            sender_id = message.sender_id
+            value = message.value
+            unit = message.unit
 
             # Mesure du niveau.
             if message_type == "level":
@@ -1035,12 +1038,11 @@ def start_mqtt(city):
     # CONFIGURATION DU LWT
     # ----------------------------------------------
 
-    lwt_payload = {
-        "timestamp": current_timestamp(),
-        "sender_id": APPLICATION_ID,
-        "value": "offline",
-        "unit": "status"
-    }
+    lwt_payload = Message(
+        sender_id=APPLICATION_ID,
+        value="offline",
+        unit="status"
+    ).to_dict()
 
     client.will_set(
         APPLICATION_STATUS_TOPIC,
@@ -1081,6 +1083,8 @@ def start_mqtt(city):
         agent_status_queue
     )
 
+    client._project_wokwi_last_seen = wokwi_last_seen
+
     # ----------------------------------------------
     # CONNEXION
     # ----------------------------------------------
@@ -1108,6 +1112,16 @@ def start_mqtt(city):
         )
 
     return client
+
+
+# ==================================================
+# DERNIERES MESURES WOKWI
+# ==================================================
+
+def get_wokwi_last_seen(client):
+    """Copie de {bin_id: time.monotonic()} des mesures Wokwi."""
+
+    return dict(client._project_wokwi_last_seen)
 
 
 # ==================================================
@@ -1299,15 +1313,14 @@ def publish_truck_position(
         f"fleet/truck/{truck.truck_id}/position"
     )
 
-    payload = {
-        "timestamp": current_timestamp(),
-        "sender_id": truck.truck_id,
-        "value": {
+    payload = Message(
+        sender_id=truck.truck_id,
+        value={
             "latitude": float(truck.latitude),
             "longitude": float(truck.longitude)
         },
-        "unit": "degrees"
-    }
+        unit="degrees"
+    ).to_dict()
 
     info = client.publish(
         topic,
@@ -1352,6 +1365,7 @@ def validate_truck_status(value):
         "mission_status": "moving",
         "target": "B004",
         "departed_to": ["B004"],   (departs depuis le dernier etat)
+        "actuator_active": true,   (actionneur en marche)
         "bin_id": "B002",          (bac vide, ou null)
         "load_l": 1840.0,
         "route": ["B004", "B007"]
@@ -1395,6 +1409,9 @@ def validate_truck_status(value):
         ):
             return False
 
+    if not isinstance(value.get("actuator_active", False), bool):
+        return False
+
     return "route" in value
 
 
@@ -1417,12 +1434,11 @@ def publish_truck_status(
 
     topic = f"fleet/truck/{truck_id}/status"
 
-    payload = {
-        "timestamp": current_timestamp(),
-        "sender_id": truck_id,
-        "value": status,
-        "unit": "truck_status"
-    }
+    payload = Message(
+        sender_id=truck_id,
+        value=status,
+        unit="truck_status"
+    ).to_dict()
 
     info = client.publish(
         topic,
@@ -1479,12 +1495,11 @@ def publish_truck_route(
 
     topic = f"fleet/truck/{truck_id}/route"
 
-    payload = {
-        "timestamp": current_timestamp(),
-        "sender_id": truck_id,
-        "value": list(bin_ids),
-        "unit": "bin_ids"
-    }
+    payload = Message(
+        sender_id=truck_id,
+        value=list(bin_ids),
+        unit="bin_ids"
+    ).to_dict()
 
     info = client.publish(
         topic,
@@ -1558,18 +1573,17 @@ def publish_cbba_state(
         f"fleet/consensus/state/{truck_id}"
     )
 
-    payload = {
-        "timestamp": current_timestamp(),
-        "sender_id": truck_id,
-        "value": {
+    payload = Message(
+        sender_id=truck_id,
+        value={
             "iteration": state["iteration"],
             "bundle": list(state["bundle"]),
             "path": list(state["path"]),
             "winners": dict(state["winners"]),
             "winning_bids": dict(state["winning_bids"])
         },
-        "unit": "cbba_state"
-    }
+        unit="cbba_state"
+    ).to_dict()
 
     # Decision locale du camion (consensus distribue) : lue par
     # les observateurs, ignoree par les anciens lecteurs.
@@ -1665,12 +1679,11 @@ def publish_virtual_levels(
             f"city/{district_id}/bin/{bin_id}/level"
         )
 
-        payload = {
-            "timestamp": current_timestamp(),
-            "sender_id": f"simulator-{bin_id}",
-            "value": float(level),
-            "unit": "%"
-        }
+        payload = Message(
+            sender_id=f"simulator-{bin_id}",
+            value=float(level),
+            unit="%"
+        ).to_dict()
 
         info = client.publish(
             topic,
@@ -1756,12 +1769,11 @@ def publish_bin_alert(
         f"city/{district_id}/bin/{bin_id}/alert"
     )
 
-    payload = {
-        "timestamp": current_timestamp(),
-        "sender_id": bin_agent.agent_id,
-        "value": "COLLECTION_REQUIRED",
-        "unit": "event"
-    }
+    payload = Message(
+        sender_id=bin_agent.agent_id,
+        value="COLLECTION_REQUIRED",
+        unit="event"
+    ).to_dict()
 
     info = client.publish(
         topic,

@@ -60,12 +60,23 @@ Les mêmes graines donnent toujours les mêmes chiffres.
   justifie, au lieu de revenir quelques heures plus tard. La même liste est
   donnée à toutes les stratégies. Dans la démo en direct, c'est la règle de
   `CityAgent.apply_grouped_collection`. Sur la semaine (rythme MQTT), CBBA
-  passe de 2670 à 2134 km (−20 %), et les débordements restent dans le bruit
-  (5,8 → 6,2 ± 2,8). Au rythme lent, on passe de 1254 à 828 km (−34 %), proche
-  des tournées fixes 1x/jour (812 km), mais avec 0,05 débordement au lieu de
-  17,5. `run_all` refait aussi les mêmes semaines sans la règle
+  passe de 2687 à 2141 km (−20 %), avec 1,4 ± 1,0 puis 2,7 ± 1,3
+  débordements : un peu plus, mais l'écart reste proche du bruit entre
+  graines. Au rythme lent, on passe de 1268 à 852 km (−33 %), proche des
+  tournées fixes 1x/jour (812 km), mais avec 0 débordement au lieu de 17,5.
+  `run_all` refait aussi les mêmes semaines sans la règle
   (`grouping.csv`, `fig_grouping.png`). La valeur `None` dans
   `config.GROUPED_THRESHOLD` désactive la règle.
+- Remplissage prédit : l'utilité d'un bac utilise le remplissage prévu à
+  l'arrivée du camion, f_b + vitesse × temps de trajet (depuis le dépôt).
+  Dans la démo en direct, la vitesse est apprise par le BinAgent (moyenne
+  lissée, α = 0,3) ; ici elle vient du modèle de remplissage du jour. Avec
+  cette prédiction et le nouveau w_b (type de déchet, école), au
+  rythme MQTT CBBA passe de 6,15 à 2,7 débordements par semaine pour
+  presque les mêmes km (2134 → 2141). Au rythme lent : 0,05 → 0
+  débordement, 828 → 852 km.
+- Type de déchet : w_b ajoute +0,3 pour les déchets organiques (règle de
+  l'ontologie) ; une école dans D03 rend B012 prioritaire (zone sensible).
 - Tournées fixes 1x, 2x et 3x par jour : le 1er passage part à l'ouverture
   de l'horaire du quartier. Les suivants sont espacés de 3 h au plus, et
   assez peu pour partir tous dans l'horaire (D01/D02 03:30–09:00 : 2x à

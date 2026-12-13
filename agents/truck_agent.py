@@ -10,6 +10,7 @@ from simulation.distance_calculator import DistanceCalculator
 from knowledge.knowledge_base import KnowledgeBase
 from game.instance import Instance, Task, TruckSpec
 from game.utility import is_feasible, route_distance
+from models.actuator import Actuator
 
 
 class TruckAgent(UtilityAgent):
@@ -136,6 +137,8 @@ class TruckAgent(UtilityAgent):
         # Scenario fixe (--scenario fixe) : le camion vide aussi
         # les bacs qui n'ont pas demande de collecte.
         self.collect_unrequested = False
+        # Actionneur commande par la route (section 6.2, point 7).
+        self.actuator = Actuator(f"Actuator_{truck.truck_id}")
         # Departs reels depuis le dernier retour d'etat : un bac proche
         # peut etre atteint et vide dans le meme pas de simulation.
         self._actuator_departures = []
@@ -273,6 +276,25 @@ class TruckAgent(UtilityAgent):
             bin_object.longitude
         )
 
+    def predicted_fill_at_arrival(self, bin_agent):
+        """
+        Prevision du modele (section 3 du cahier des charges) :
+        remplissage (%) du bac a l'arrivee du camion, s'il y va
+        directement depuis sa position actuelle.
+        """
+        predict = getattr(bin_agent, "predicted_fill", None)
+
+        if predict is None:
+            return bin_agent.bin.fill_level
+
+        minutes = (
+            self._distance_between(
+                self._get_truck_position(),
+                self._get_bin_position(bin_agent)
+            ) / self.SPEED_KMH * 60.0
+        )
+        return predict(minutes)
+
     def calculate_request_utility(self, bin_agent):
         bin_object = bin_agent.bin
 
@@ -283,7 +305,7 @@ class TruckAgent(UtilityAgent):
 
         return self.utility_model.calculate(
             priority_weight=priority_info["priority"],
-            fill_level=bin_object.fill_level,
+            fill_level=self.predicted_fill_at_arrival(bin_agent),
             distance=self.calculate_request_distance(bin_agent)
         )
 
@@ -535,7 +557,9 @@ class TruckAgent(UtilityAgent):
                 lon=longitude,
                 # w_b n'intervient pas dans la faisabilite.
                 weight=1.0,
-                fill=bin_agent.bin.fill_level / 100,
+                # Remplissage prevu a l'arrivee (meme regle que
+                # experiments/world.py).
+                fill=self.predicted_fill_at_arrival(bin_agent) / 100,
                 volume=self._get_task_volume(bin_id, bin_agent),
                 district=self._get_bin_district(bin_id)
             )
@@ -605,7 +629,7 @@ class TruckAgent(UtilityAgent):
 
         task_reward = self.utility_model.calculate(
             priority_weight=priority_info["priority"],
-            fill_level=bin_object.fill_level,
+            fill_level=self.predicted_fill_at_arrival(bin_agent),
             distance=0
         )
 
@@ -2091,7 +2115,18 @@ class TruckAgent(UtilityAgent):
                 self._get_truck_position()
             )
 
+        self._sync_actuator()
         return result
+
+    def _sync_actuator(self):
+        """L'actionneur est actif tant que le camion execute sa route."""
+        if (
+            self.truck.available
+            and self.mission_status in ("moving", "returning")
+        ):
+            self.actuator.activate()
+        else:
+            self.actuator.deactivate()
 
     # ==================================================
     # RESUMES
@@ -2105,6 +2140,7 @@ class TruckAgent(UtilityAgent):
         departed (parti vers un bac), collected (bac vide), returning
         (retour au depot), unloaded (camion vide), idle, failed.
         """
+        self._sync_actuator()
         snapshot = (
             self.truck.available,
             self.mission_status,
@@ -2153,7 +2189,8 @@ class TruckAgent(UtilityAgent):
                 if "collected" in events else None
             ),
             "load_l": float(self.truck.current_load),
-            "route": self.get_confirmed_route()
+            "route": self.get_confirmed_route(),
+            "actuator_active": self.actuator.get_status()
         }
 
     def get_cbba_summary(self):

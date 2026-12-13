@@ -160,6 +160,32 @@ class KnowledgeBase:
             f"Rule not found: {condition_type}"
         )
 
+    def get_waste_type_adjustment(self, bin_id):
+        """
+        Bonus des regles "waste_type" qui visent le type de dechets
+        du bac (propriete appliesToWasteType).
+        """
+        waste_type = self._first_value(
+            self.get_bin(bin_id).hasWasteType
+        )
+
+        if waste_type is None:
+            return 0.0
+
+        adjustment = 0.0
+
+        for rule in self.onto.CollectionRule.instances():
+            if self._first_value(rule.hasConditionType) != "waste_type":
+                continue
+
+            if waste_type in self._property_values(
+                rule.appliesToWasteType
+            ):
+                value = self._first_value(rule.hasPriorityAdjustment)
+                adjustment += float(value or 0.0)
+
+        return adjustment
+
     def calculate_bin_priority(self, bin_id, current_day):
 
         priority = self.base_priority
@@ -192,9 +218,13 @@ class KnowledgeBase:
 
             priority += sensitive_adjustment
 
+        waste_type_adjustment = self.get_waste_type_adjustment(bin_id)
+        priority += waste_type_adjustment
+
         return {
             "bin_id": bin_id,
             "base_priority": self.base_priority,
+            "waste_type_adjustment": waste_type_adjustment,
             "market_active": market_active,
             "market_adjustment": market_adjustment,
             "sensitive_zone": sensitive_zone,

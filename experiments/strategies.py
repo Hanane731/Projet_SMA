@@ -200,6 +200,8 @@ class CBBAStrategy(Strategy):
             obj.update_fill_level(b.fill)
             agent = BinAgent(obj)
             agent.decide()
+            # Vitesse de remplissage du modele (prevision).
+            agent.fill_rate = world.hourly_rate(b, day)
             # Sous 80 % : bac propose en collecte groupee.
             agent.set_grouped(b.fill < cfg.REQUEST_THRESHOLD)
             bin_agents.append(agent)

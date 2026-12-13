@@ -174,6 +174,25 @@ add_relation_once(
 
 
 # ==========================================
+# 7b. CREATION D'UNE ECOLE (zone sensible)
+# ==========================================
+
+school = get_or_create(
+    onto.School,
+    "School_D03"
+)
+
+school.hasName = "School District 3"
+
+bin_012 = onto.B012
+
+add_relation_once(
+    bin_012,
+    "locatedInSensitiveZone",
+    school
+)
+
+# ==========================================
 # 8. REGLES DE PRIORITE
 # ==========================================
 
@@ -199,6 +218,23 @@ sensitive_rule.hasDescription = (
     "Increase bin priority in a sensitive zone."
 )
 
+
+# Type de dechets : les dechets organiques se degradent vite
+# (odeurs, insectes), leur bac est plus prioritaire.
+organic_rule = get_or_create(
+    onto.CollectionRule,
+    "OrganicWastePriorityRule"
+)
+organic_rule.hasConditionType = "waste_type"
+organic_rule.hasPriorityAdjustment = 0.3
+organic_rule.hasDescription = (
+    "Increase bin priority for organic waste (fast decay)."
+)
+add_relation_once(
+    organic_rule,
+    "appliesToWasteType",
+    onto.Organic
+)
 
 # ==========================================
 # 9. HORAIRES DE COLLECTE PAR QUARTIER
@@ -283,11 +319,14 @@ for district_id, hours in collection_schedules.items():
 print("\nPoubelles :")
 print("- Nombre total : 20")
 print("- B001 : pres du marche")
-print("- B002 : dans une zone sensible")
+print("- B002 : dans une zone sensible (hopital)")
+print("- B012 : dans une zone sensible (ecole)")
+print("- B004, B010, B016 : dechets organiques")
 
 print("\nRegles de priorite :")
 print("- Marche actif : +0.5")
 print("- Zone sensible : +0.7")
+print("- Dechets organiques : +0.3")
 
 print("\nNombre de regles horaires :")
 print(len(collection_schedules))

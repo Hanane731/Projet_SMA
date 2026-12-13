@@ -12,6 +12,9 @@ class BinAgent(Agent):
     # eviter un nouveau trajet quelques heures plus tard.
     GROUPED_THRESHOLD = 60
 
+    # Modele de remplissage (prevision) : vitesse lissee en %/h.
+    FILL_RATE_SMOOTHING = 0.3
+
     # Un bac a 100 % deborde (le niveau simule est plafonne a 100).
     OVERFLOW_LEVEL = 100
 
@@ -46,6 +49,11 @@ class BinAgent(Agent):
         self.overflow_steps = 0
         self.collected_fill_levels = []
 
+        # Modele interne S_t = Model(S_t-1, O_t, A_t-1) : vitesse de
+        # remplissage estimee (%/h), utilisee pour la prevision.
+        self.fill_rate = 0.0
+        self._last_fill_level = None
+
     def perceive(self):
         """Lit le niveau de remplissage du bac."""
         return self.sensor.measure_fill_level()
@@ -73,6 +81,37 @@ class BinAgent(Agent):
             self.alert_pending = False
 
         return self.collection_requested
+
+    def update_fill_model(self, elapsed_minutes):
+        """
+        Met a jour la vitesse de remplissage estimee a partir de la
+        nouvelle mesure (lissage exponentiel). Une baisse du niveau
+        vient d'une collecte (action A_t-1) : elle ne compte pas
+        comme une vitesse. Retourne la vitesse estimee (%/h).
+        """
+        level = self.bin.fill_level
+
+        if (
+            self._last_fill_level is not None
+            and elapsed_minutes > 0
+            and level >= self._last_fill_level
+        ):
+            observed = (
+                (level - self._last_fill_level) * 60.0 / elapsed_minutes
+            )
+            alpha = self.FILL_RATE_SMOOTHING
+            self.fill_rate = alpha * observed + (1 - alpha) * self.fill_rate
+
+        self._last_fill_level = level
+        return self.fill_rate
+
+    def predicted_fill(self, minutes_ahead):
+        """Remplissage prevu (%) dans minutes_ahead minutes."""
+        return min(
+            100.0,
+            self.bin.fill_level
+            + self.fill_rate * max(0.0, minutes_ahead) / 60.0
+        )
 
     def _update_overflow(self, fill_level):
         """Compte un nouveau debordement et sa duree."""

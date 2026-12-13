@@ -20,6 +20,7 @@ from mqtt.mqtt_client import (
     get_received_agent_statuses,
     get_received_truck_routes,
     get_received_truck_statuses,
+    get_wokwi_last_seen,
     publish_truck_route
 )
 
@@ -33,6 +34,7 @@ from knowledge.knowledge_base import KnowledgeBase
 
 from simulation.bin_simulator import (
     initialize_virtual_bins,
+    silent_physical_bins,
     update_virtual_bins
 )
 
@@ -1267,7 +1269,18 @@ try:
         # A. EVOLUTION DES POUBELLES VIRTUELLES
         # ------------------------------------------
 
-        virtual_levels = update_virtual_bins(city)
+        # Modele quartier / jour / marche de run_all ;
+        # B001-B003 simules seulement si Wokwi est silencieux.
+        virtual_levels = update_virtual_bins(
+            city,
+            simulation_day,
+            knowledge_base,
+            SIM_MINUTES_PER_STEP,
+            silent_physical_bins(
+                get_wokwi_last_seen(mqtt_connection),
+                time.monotonic()
+            )
+        )
 
         publish_virtual_levels(
             mqtt_connection,
@@ -1330,6 +1343,11 @@ try:
         print("==========================================")
 
         model.step()
+
+        # Modele interne des bacs : vitesse de remplissage estimee
+        # a partir des mesures MQTT (prevision a l'arrivee).
+        for bin_agent in bin_agents:
+            bin_agent.update_fill_model(SIM_MINUTES_PER_STEP)
 
         # Regle de la ville : collecte groupee (bacs >= 60 % du meme
         # quartier qu'un bac urgent).
