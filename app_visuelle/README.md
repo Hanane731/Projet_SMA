@@ -1,14 +1,14 @@
 # Application visuelle de la simulation
 
-Une page web locale qui montre la simulation en direct : la ville, les 4 quartiers,
-le dépôt, les 20 bacs (couleur selon le remplissage) et les 4 camions qui roulent
-sur leurs tournées. Elle utilise **le vrai simulateur des expériences**
-(`experiments/simulator.py`) et les **vraies stratégies** (`experiments/strategies.py`,
-dont les `TruckAgent` réels pour CBBA). Ce n'est pas une animation inventée :
-avec la même graine, les chiffres affichés sont exactement ceux de
-`python -m experiments.run_all` (c'est vérifié par `test_app_visuelle.py`).
+Un tableau de bord web local qui montre la simulation en direct : la carte de la ville
+(4 quartiers, dépôt, 20 bacs colorés selon leur remplissage, 4 camions qui roulent sur
+leurs tournées), l'état du consensus CBBA, les indicateurs et les résultats.
+Elle utilise **le vrai simulateur des expériences** (`experiments/simulator.py`) et les
+**vraies stratégies** (`experiments/strategies.py`, dont les `TruckAgent` réels pour CBBA).
+Avec la même graine, les chiffres affichés sont exactement ceux de
+`python -m experiments.run_all` (vérifié par `test_app_visuelle.py`).
 
-![Simulation](capture_simulation.png)
+![Tableau de bord](capture_tableau_de_bord.png)
 
 ## Lancer (une commande)
 
@@ -29,23 +29,36 @@ Le navigateur s'ouvre sur <http://127.0.0.1:8050/>. Pour arrêter : `Ctrl+C` dan
 
 ## Ce que l'on voit
 
-**Onglet Simulation**
+En haut de chaque page, la **barre des scénarios** : (1) Égoïstes, (2) Nash, (3) CBBA, (4) Optimum centralisé,
+Fixes 1×, 2×, 3×/jour. Un clic relance la simulation avec ce scénario (même graine). Le scénario actif est en bleu.
 
-| Élément | Signification |
+Le menu de gauche donne 7 pages :
+
+| Page | Contenu |
 |---|---|
-| Bacs (camemberts) | vert < 60 %, jaune 60–80 % (collecte groupée), orange ≥ 80 % (demande de collecte), rouge = débordement (halo qui clignote) |
-| Contour coloré d'un bac | bac réservé par le camion de cette couleur |
-| Quartier vert | quartier ouvert à la collecte (horaire lu dans l'ontologie OWL) |
-| Camions | position minute par minute ; jauge blanche = chargement ; pointillés = reste de la tournée |
-| Indicateurs | débordements, km, collectes, trajets inutiles, itérations CBBA, PoA, indice de Jain, utilité totale |
-| Journal des agents | décisions (avec le nombre d'itérations CBBA), collectes, débordements, panne, réparation |
-| Graphiques | km cumulés et débordements cumulés sur la semaine |
+| Tableau de bord | 4 indicateurs (poubelles, collectes, débordements, camions actifs), carte, état du consensus CBBA (convergé ou non, itérations sur 20, allocation actuelle), métriques de performance de la semaine (débordements, km, équité de Jain, chacun avec sa propre échelle), poubelles les plus pleines, activité récente, informations système |
+| Carte de la ville | la carte en grand, avec zoom (molette, + / −) et déplacement (glisser) |
+| Camions | une fiche par camion avec les boutons **Panne** et **Réparer**, km et volume par camion, indice de Jain |
+| Poubelles | les 20 bacs (type, niveau, statut, priorité w_b, école, marché, prochaine action), tri par colonne |
+| Résultats | km et débordements cumulés de la simulation en cours, comparaison des 7 scénarios |
+| Journal | tous les événements des agents, avec filtres |
+| Paramètres | scénario, graine, rythme de remplissage, collecte groupée, constantes du modèle |
 
-Commandes : choix du scénario, graine, rythme de remplissage, collecte groupée,
-**Lecture / Pause** (ou barre espace), **+10 min**, vitesse (de 2 min à 10 h de simulation par seconde),
-et un bouton **Panne** / **Réparer** par camion.
+En haut : état (en cours / en pause / terminée), heure simulée, **Lecture / Pause** (ou barre espace),
+**+10 min** et la vitesse.
 
-**Onglet Comparer les scénarios** : les 7 scénarios sur la même ville (même graine),
+« Informations système » affiche ce qui est vrai : les agents échangent **en mémoire, sans broker
+MQTT** (nombre réel de messages CBBA, temps réel de calcul d'une décision). La démo avec le broker
+reste `python main_cbba.py`.
+
+Couleurs des bacs : vert < 60 %, jaune 60–80 % (collecte groupée), orange ≥ 80 % (demande de collecte),
+rouge ≥ 95 % (urgence) ou débordement (halo qui clignote). Contour coloré = bac réservé par ce camion.
+
+L'ancienne interface est toujours là : <http://127.0.0.1:8050/classique>.
+
+![Ancienne interface](capture_simulation.png)
+
+**Page Résultats** : les 7 scénarios sur la même ville (même graine),
 sur 1 ou 7 jours, avec ou sans la panne de T003 du mardi 18h10 (celle de l'article).
 On obtient un tableau (meilleure valeur en vert, pire en rouge) et deux graphiques en barres.
 
@@ -63,15 +76,17 @@ On obtient un tableau (meilleure valeur en vert, pire en rouge) et deux graphiqu
 
 ## Démo conseillée pour la soutenance (2–3 minutes)
 
-1. Scénario **(3) Consensus CBBA**, vitesse « ×6 (1 h/s) ». Lancer : les bacs se remplissent,
-   les quartiers D01/D02 s'ouvrent à 03:30, les camions partent.
-2. Vers 17:00, passer en vitesse « lente (5 min/s) » : D03/D04 s'ouvrent.
-   Quand un camion est en tournée, cliquer **Panne** : ses bacs sont libérés
-   (journal en rouge) et un autre camion les reprend à l'époque suivante (10 min plus tard).
-3. **Recommencer** avec **(1) Agents égoïstes** : plusieurs camions vont au même bac,
-   le compteur « trajets inutiles » monte et le PoA devient très grand.
-4. **Tournées fixes 1×/jour** : peu de km, mais les bacs débordent (halos rouges).
-5. Onglet **Comparer les scénarios**, 7 jours, avec la panne : le tableau résume tout.
+1. Tableau de bord, scénario **(3) Consensus CBBA** (par défaut), vitesse « 1 h/s », **Lecture** :
+   les bacs se remplissent, D01/D02 s'ouvrent à 03:30, les camions partent, la carte CBBA affiche
+   « Convergé » et l'allocation de chaque camion.
+2. Vers 17:00, vitesse « 5 min/s » : D03/D04 s'ouvrent. Page **Camions**, cliquer **Panne** sur un camion
+   en tournée, puis revenir au tableau de bord : ses bacs sont libérés (activité récente en rouge)
+   et un autre camion les reprend à la décision suivante (10 min plus tard).
+3. Dans la barre des scénarios, cliquer **(1) Égoïstes** : plusieurs camions
+   vont au même bac (« trajets inutiles » dans la page Camions) et le PoA devient très grand
+   (Informations système).
+4. Même chose avec **Tournées fixes 1×/jour** : peu de km, mais les bacs débordent (halos rouges).
+5. Page **Résultats**, 7 jours, avec la panne : le tableau résume tout.
 
 ## Précisions sur les indicateurs
 
@@ -94,6 +109,7 @@ app_visuelle/
   __main__.py      python -m app_visuelle
   server.py        petit serveur HTTP + API JSON (bibliothèque standard)
   engine.py        LiveSimulation : le Simulator des expériences, pas à pas
-  static/index.html  la page (canvas, sans dépendance externe, fonctionne hors ligne)
-test_app_visuelle.py  12 tests (dont : mêmes chiffres que Simulator.run pour les 7 scénarios)
+  static/index.html      le tableau de bord (sans dépendance externe, fonctionne hors ligne)
+  static/classique.html  la première interface (/classique)
+test_app_visuelle.py  14 tests (dont : mêmes chiffres que Simulator.run pour les 7 scénarios)
 ```

@@ -4,187 +4,407 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>SMA – Collecte des déchets : simulation visuelle</title>
+<title>Collecte intelligente des déchets – tableau de bord SMA</title>
 <style>
   :root {
-    --bg: #f4f5f7; --panel: #ffffff; --ink: #1f2933; --muted: #6b7785;
-    --line: #e3e6ea; --accent: #2563eb; --danger: #dc2626; --ok: #16a34a;
+    --navy: #0f1f3d; --navy2: #142a52; --navy3: #1d3a6e; --bg: #eef1f6; --card: #fff;
+    --ink: #1b2533; --muted: #6b7686; --line: #e4e8ef; --blue: #2563eb;
+    --ok: #16a34a; --warn: #eab308; --orange: #f97316; --red: #dc2626;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-         background: var(--bg); color: var(--ink); font-size: 14px; }
-  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px;
-           background: #1e293b; color: #fff; flex-wrap: wrap; }
-  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
-  header .sub { color: #cbd5e1; font-size: 12px; }
-  .tabs { margin-left: auto; display: flex; gap: 4px; }
-  .tabs button { background: transparent; color: #cbd5e1; border: 1px solid #475569; }
-  .tabs button.active { background: #fff; color: #1e293b; border-color: #fff; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink);
+         font-size: 14px; display: grid; grid-template-columns: 210px minmax(0, 1fr); }
   button, select, input { font: inherit; }
-  button { border: 1px solid var(--line); background: #fff; border-radius: 6px;
-           padding: 6px 12px; cursor: pointer; color: var(--ink); }
-  button:hover { border-color: #94a3b8; }
-  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  button.danger { color: var(--danger); border-color: #fca5a5; }
-  button.danger:hover { background: #fef2f2; }
-  button.okb { color: var(--ok); border-color: #86efac; }
-  select, input[type=number] { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: #fff; }
-  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 18px;
-         background: var(--panel); border-bottom: 1px solid var(--line); }
-  .bar label { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
-  .bar .sep { width: 1px; height: 26px; background: var(--line); }
-  .clock { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 600; min-width: 210px; }
-  .clock small { color: var(--muted); font-weight: 400; font-size: 12px; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; padding: 14px 18px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
-             margin: 0 0 10px; font-weight: 600; }
-  #mapWrap { position: relative; }
-  #map { width: 100%; height: max(560px, calc(100vh - 260px)); display: block; border-radius: 8px; background: #eef2ef; }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
-  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
-  .side { display: flex; flex-direction: column; gap: 14px; }
-  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-  .kpi .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
-  .kpi .l { font-size: 11.5px; color: var(--muted); }
-  .kpi .s { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .kpi.alert .v { color: var(--danger); }
-  .truck { display: grid; grid-template-columns: 54px 1fr auto; gap: 8px; align-items: center;
-           padding: 7px 0; border-bottom: 1px solid var(--line); }
-  .truck:last-child { border-bottom: 0; }
-  .truck .tag { font-weight: 650; color: #fff; border-radius: 5px; text-align: center; padding: 3px 0; font-size: 13px; }
-  .truck .info { font-size: 12px; color: var(--muted); line-height: 1.35; }
-  .truck .info b { color: var(--ink); font-weight: 600; }
-  .gauge { height: 6px; background: #edf0f3; border-radius: 3px; overflow: hidden; margin-top: 3px; }
-  .gauge > div { height: 100%; background: #64748b; }
-  #events { max-height: 230px; overflow-y: auto; font-size: 12.5px; }
-  #events div { padding: 3px 0; border-bottom: 1px dashed var(--line); }
-  #events .t { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
-  #events .overflow { color: var(--danger); }
-  #events .failure { color: var(--danger); font-weight: 700; }
-  #events .repair { color: var(--ok); font-weight: 600; }
-  #events .wasted { color: #b45309; }
-  #events .plan { color: #1d4ed8; }
-  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0 18px 18px; }
-  canvas.chart { width: 100%; height: 150px; display: block; }
-  .note { font-size: 12px; color: var(--muted); line-height: 1.45; }
-  #compareView { display: none; padding: 14px 18px; }
-  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-  th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; }
-  th:first-child, td:first-child { text-align: left; }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; }
-  td.best { color: var(--ok); font-weight: 700; }
-  td.worst { color: var(--danger); }
-  .hbar { display: grid; grid-template-columns: 170px 1fr 70px; gap: 8px; align-items: center; margin: 4px 0; font-size: 12.5px; }
+
+  /* ---- menu lateral ---- */
+  nav { background: var(--navy); color: #cfd8e6; min-height: 100vh; position: sticky; top: 0; height: 100vh;
+        display: flex; flex-direction: column; }
+  .logo { height: 86px; display: flex; align-items: center; justify-content: center; }
+  nav a { display: flex; align-items: center; gap: 12px; padding: 13px 20px; color: #cfd8e6; text-decoration: none;
+          font-size: 15px; cursor: pointer; border-left: 4px solid transparent; }
+  nav a:hover { background: var(--navy2); color: #fff; }
+  nav a.active { background: var(--blue); color: #fff; border-left-color: #93c5fd; }
+  nav a svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+  nav .foot { margin-top: auto; padding: 14px 18px; font-size: 11.5px; color: #8ea0bb; line-height: 1.5; }
+  nav .foot a { display: inline; padding: 0; border: 0; font-size: 11.5px; color: #93c5fd; text-decoration: underline; }
+  nav .foot a:hover { background: none; }
+
+  /* ---- en-tete ---- */
+  header { background: var(--navy); color: #fff; display: flex; align-items: center; gap: 18px;
+           padding: 0 22px; height: 74px; position: sticky; top: 0; z-index: 5; }
+  header h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: .01em; }
+  header .sub { color: #b8c4d6; font-size: 14px; }
+  .hright { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .status { display: flex; align-items: center; gap: 8px; color: #e2e8f0; font-size: 14px; }
+  .dot { width: 13px; height: 13px; border-radius: 50%; background: #94a3b8; }
+  .dot.run { background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,.25); }
+  .dot.pause { background: #f59e0b; }
+  .hclock { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 128px; }
+  .hbtn { background: var(--navy3); color: #fff; border: 1px solid #335089; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  .hbtn:hover { background: #27498a; }
+  .hbtn.play { background: var(--blue); border-color: var(--blue); min-width: 92px; }
+  header select { background: var(--navy3); color: #fff; border: 1px solid #335089; border-radius: 8px; padding: 6px 8px; }
+
+  .content { padding: 18px 20px 26px; }
+  .scenbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border-radius: 10px;
+             box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.06); padding: 10px 14px; margin-bottom: 16px; }
+  .scenbar .lbl { font-weight: 650; margin-right: 4px; }
+  .scenbar button { border: 1.5px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 7px 15px; cursor: pointer;
+                    font-size: 14px; color: #1f2937; }
+  .scenbar button:hover { border-color: var(--blue); color: var(--blue); }
+  .scenbar button.active { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .scenbar .sep { width: 1px; height: 26px; background: var(--line); margin: 0 4px; }
+  .scenbar .hint { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* ---- cartes ---- */
+  .card { background: var(--card); border-radius: 10px; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.06);
+          padding: 14px 16px; min-width: 0; }
+  .card h2 { margin: 0 0 12px; font-size: 17px; font-weight: 650; display: flex; align-items: center; gap: 9px; }
+  .card h2 svg { width: 20px; height: 20px; fill: var(--navy); flex: none; }
+  .card h2 .more { margin-left: auto; font-size: 14px; font-weight: 500; color: var(--blue); cursor: pointer; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 16px; }
+  .kpi { display: flex; align-items: center; gap: 18px; padding: 16px 22px; }
+  .kpi svg { width: 54px; height: 54px; flex: none; }
+  .kpi .l { font-size: 15px; color: #364152; }
+  .kpi .v { font-size: 27px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .kpi .s { font-size: 12px; color: var(--muted); }
+  .row2 { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .row3 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 16px; }
+
+  /* ---- carte de la ville ---- */
+  .mapbox { position: relative; border-radius: 8px; overflow: hidden; background: #e8ebe7; }
+  #map { width: 100%; display: block; cursor: grab; }
+  #map.drag { cursor: grabbing; }
+  .zoom { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; background: #fff;
+          border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.18); overflow: hidden; }
+  .zoom button { width: 38px; height: 36px; border: 0; border-bottom: 1px solid var(--line); background: #fff; cursor: pointer;
+                 font-size: 20px; color: #1f2937; }
+  .zoom button:last-child { border-bottom: 0; }
+  .zoom button:hover { background: #f1f5f9; }
+  .legendbox { position: absolute; right: 12px; bottom: 12px; background: rgba(255,255,255,.95); border-radius: 8px;
+               box-shadow: 0 1px 4px rgba(0,0,0,.15); padding: 9px 12px; font-size: 12.5px; line-height: 1.85; }
+  .legendbox { font-size: 11.5px; line-height: 1.7; padding: 6px 10px; }
+  .legendbox i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
+  .maphint { position: absolute; left: 60px; top: 14px; font-size: 11px; color: #5f6b7a; background: rgba(255,255,255,.75);
+             padding: 2px 6px; border-radius: 4px; }
+
+  /* ---- consensus ---- */
+  .cbba { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+  .pill { display: inline-flex; align-items: center; gap: 10px; padding: 7px 26px; border-radius: 999px; color: #fff;
+          font-size: 21px; font-weight: 650; }
+  .pill.ok { background: var(--ok); } .pill.bad { background: var(--red); } .pill.idle { background: #64748b; } .pill.info { background: var(--blue); }
+  .iterbar { height: 9px; background: #e5e7eb; border-radius: 5px; overflow: hidden; margin: 6px 0 12px; }
+  .iterbar div { height: 100%; background: var(--ok); border-radius: 5px; transition: width .3s; }
+  .alloc div { display: flex; align-items: center; gap: 10px; padding: 3px 0; font-size: 14px; }
+  .alloc svg { width: 30px; height: 20px; flex: none; }
+  .small { font-size: 12.5px; color: var(--muted); }
+
+  /* ---- graphiques ---- */
+  .legendrow { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; font-size: 12.5px; margin-bottom: 6px; }
+  .legendrow i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .minis canvas { width: 100%; height: 150px; display: block; }
+
+  /* ---- tableaux ---- */
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 13px; color: #364152; font-weight: 650; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+  tr:last-child td { border-bottom: 0; }
+  .lvl { display: flex; align-items: center; gap: 8px; }
+  .lvl .bar { flex: 1; height: 9px; background: #e5e7eb; border-radius: 5px; overflow: hidden; min-width: 70px; }
+  .lvl .bar div { height: 100%; border-radius: 5px; }
+  .lvl span { width: 42px; text-align: right; font-size: 12.5px; color: #475467; }
+  .st { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+  .st i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  th.sort { cursor: pointer; } th.sort:hover { color: var(--blue); }
+
+  /* ---- activite ---- */
+  .timeline { position: relative; padding-left: 4px; }
+  .tl { display: grid; grid-template-columns: 16px 76px 1fr; gap: 8px; align-items: start; padding: 6px 0; font-size: 13.5px; position: relative; }
+  .tl .d { width: 11px; height: 11px; border-radius: 50%; margin-top: 4px; position: relative; z-index: 1; }
+  .tl::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: #e2e8f0; }
+  .tl .t { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ---- systeme ---- */
+  .sys { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 13.5px; }
+  .sys dt { color: #364152; } .sys dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 12px; font-size: 12.5px; font-weight: 600; }
+  .badge.ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+  .badge.pause { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+  .badge.done { background: #e2e8f0; color: #334155; border: 1px solid #cbd5e1; }
+
+  /* ---- camions ---- */
+  .trucks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .tcard .top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .tcard .top svg { width: 64px; height: 40px; }
+  .tcard .name { font-size: 19px; font-weight: 700; }
+  .tcard dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0 0 10px; font-size: 13.5px; }
+  .tcard dt { color: var(--muted); } .tcard dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .gauge { height: 10px; background: #e5e7eb; border-radius: 5px; overflow: hidden; margin: 4px 0 10px; }
+  .gauge div { height: 100%; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 14px; cursor: pointer; color: var(--ink); }
+  .btn:hover { border-color: #94a3b8; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.danger { color: var(--red); border-color: #fca5a5; } .btn.danger:hover { background: #fef2f2; }
+  .btn.good { color: var(--ok); border-color: #86efac; }
+  .btn:disabled { opacity: .6; cursor: default; }
+
+  /* ---- journal / parametres ---- */
+  #logList div { padding: 5px 0; border-bottom: 1px dashed var(--line); font-size: 13.5px; }
+  #logList .t { color: var(--muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
+  .k-overflow { color: var(--red); } .k-failure { color: var(--red); font-weight: 700; } .k-repair { color: var(--ok); font-weight: 600; }
+  .k-wasted { color: #b45309; } .k-plan { color: #1d4ed8; }
+  .filters { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; }
+  .form { display: grid; grid-template-columns: 220px 1fr; gap: 12px 16px; align-items: center; max-width: 760px; }
+  .form label { color: #364152; font-weight: 600; }
+  .form select, .form input[type=number] { border: 1px solid #cbd5e1; border-radius: 7px; padding: 6px 9px; background: #fff; }
+  .note { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .best { color: var(--ok); font-weight: 700; } .worst { color: var(--red); }
+  .hbar { display: grid; grid-template-columns: 170px 1fr 70px; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
   .hbar .track { background: #eef1f4; border-radius: 4px; height: 14px; overflow: hidden; }
   .hbar .fill { height: 100%; border-radius: 4px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
-  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } .charts, .grid2 { grid-template-columns: 1fr; } }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  canvas.chart { width: 100%; height: 170px; display: block; }
+
+  @media (max-width: 1350px) {
+    .row2, .row3 { grid-template-columns: 1fr; } .kpis, .trucks { grid-template-columns: 1fr 1fr; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1>Collecte intelligente des déchets – simulation multi-agents</h1>
-    <div class="sub">20 bacs connectés · 4 quartiers · 4 camions · même simulateur que les expériences de l'article</div>
-  </div>
-  <div class="tabs">
-    <button id="tabSim" class="active">Simulation</button>
-    <button id="tabCmp">Comparer les scénarios</button>
-  </div>
-</header>
 
-<div id="simView">
-  <div class="bar">
-    <label>Scénario <select id="scenario"></select></label>
-    <label>Graine <input id="seed" type="number" value="1" min="1" max="999" style="width:64px"></label>
-    <label>Remplissage
-      <select id="rate"><option value="mqtt">rapide (7,5 %/h, comme MQTT)</option><option value="lent">lent (3,5 %/h)</option></select>
-    </label>
-    <label><input id="grouped" type="checkbox" checked> Collecte groupée (≥ 60 %)</label>
-    <button id="btnReset">↻ Recommencer</button>
-    <span class="sep"></span>
-    <button id="btnPlay" class="primary" style="min-width:96px">▶ Lecture</button>
-    <button id="btnStep" title="Avancer de 10 minutes">+10 min</button>
-    <label>Vitesse
-      <select id="speed">
-        <option value="2">très lente (2 min/s)</option>
-        <option value="5">lente (5 min/s)</option>
-        <option value="10" selected>normale (10 min/s)</option>
-        <option value="30">×3 (30 min/s)</option>
-        <option value="60">×6 (1 h/s)</option>
-        <option value="180">×18 (3 h/s)</option>
-        <option value="600">×60 (10 h/s)</option>
+<nav>
+  <div class="logo">
+    <svg width="64" height="64" viewBox="0 0 24 24" aria-label="logo recyclage"><path fill="#22c55e" d="M8.6 4.3 7 1.6c-.4-.7-1.4-.7-1.8 0L1.7 7.6l3 1.7 2.6-4.5 1.3-.5zm11.7 7.4-3 1.7 2.6 4.5c.2.4.2.9-.1 1.3h3.3c.6-.6.7-1.5.3-2.2l-3.1-5.3zM12 19.5H6.8c-.5 0-.9-.3-1.1-.7l-1.4-2.4-1.5 2.6c.4.7 1.1 1.2 2 1.2H12v2.5l4-3.7-4-3.8v4.3zm1.9-14.9 2.6 4.5-2.2 1.3 5.4 1.3 1.6-5.2-2.1 1.2-2.7-4.6c-.4-.7-1.2-1.1-2-1.1H9.9l2.9 2c.5 0 .9.2 1.1.6zM4.6 10.7 2.4 9.4l1.5 5.3 5.4-1.3-2.2-1.3 2.6-4.5L6.4 6l-1.8 4.7z"/></svg>
+  </div>
+  <a data-view="dashboard" class="active"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Tableau de bord</a>
+  <a data-view="carte"><svg viewBox="0 0 24 24"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>Carte de la ville</a>
+  <a data-view="camions"><svg viewBox="0 0 24 24"><path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h2v-5l-3-4zM6 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm13.5-9 2 2.5H17V9.5h2.5zM18 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>Camions</a>
+  <a data-view="poubelles"><svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>Poubelles</a>
+  <a data-view="resultats"><svg viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>Résultats</a>
+  <a data-view="logs"><svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>Journal</a>
+  <a data-view="parametres"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6h-4l-.4 2.6c-.6.3-1.2.6-1.7 1l-2.5-1-2 3.5L4.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5-2.3-1.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>Paramètres</a>
+  <div class="foot">Même simulateur que les expériences de l'article.<br><a href="/classique">Ancienne interface</a></div>
+</nav>
+
+<div>
+  <header>
+    <div>
+      <h1>Collecte intelligente des déchets</h1>
+      <div class="sub">Ville intelligente – SMA IoT · <span id="hScenario"></span></div>
+    </div>
+    <div class="hright">
+      <div class="status"><span class="dot" id="hDot"></span><span id="hStatus">En pause</span></div>
+      <div class="hclock" id="hClock">Lundi 00:00</div>
+      <button class="hbtn play" id="btnPlay">▶ Lecture</button>
+      <button class="hbtn" id="btnStep" title="Avancer de 10 minutes">+10 min</button>
+      <select id="speed" title="Vitesse">
+        <option value="2">2 min/s</option>
+        <option value="5">5 min/s</option>
+        <option value="10" selected>10 min/s</option>
+        <option value="30">30 min/s</option>
+        <option value="60">1 h/s</option>
+        <option value="180">3 h/s</option>
+        <option value="600">10 h/s</option>
       </select>
-    </label>
-    <span class="sep"></span>
-    <div class="clock" id="clock">Lundi 00:00 <small>jour 1/7</small></div>
-  </div>
+    </div>
+  </header>
 
-  <main>
-    <div class="card" id="mapWrap">
-      <canvas id="map"></canvas>
-      <div class="legend">
-        <span><i style="background:#16a34a"></i>&lt; 60 %</span>
-        <span><i style="background:#eab308"></i>60–80 % (collecte groupée)</span>
-        <span><i style="background:#f97316"></i>≥ 80 % : demande de collecte</span>
-        <span><i style="background:#dc2626"></i>100 % : débordement</span>
-        <span>▭ quartier ouvert à la collecte (horaire de l'ontologie) en vert</span>
-        <span>Les quartiers sont agrandis ×3 pour voir les bacs.</span>
-      </div>
+  <div class="content">
+    <div class="scenbar" id="scenbar">
+      <span class="lbl">Scénario :</span>
+      <button data-sc="selfish">(1) Égoïstes</button>
+      <button data-sc="nash">(2) Nash</button>
+      <button data-sc="cbba">(3) CBBA</button>
+      <button data-sc="optimum">(4) Optimum centralisé</button>
+      <span class="sep"></span>
+      <button data-sc="fixed1">Fixes 1×/jour</button>
+      <button data-sc="fixed2">Fixes 2×/jour</button>
+      <button data-sc="fixed3">Fixes 3×/jour</button>
+      <span class="hint">un clic relance la simulation (même graine)</span>
     </div>
 
-    <div class="side">
-      <div class="card">
-        <h2>Indicateurs (depuis le début)</h2>
-        <div class="kpis">
-          <div class="kpi" id="kOverflow"><div class="v">0</div><div class="l">débordements</div><div class="s"></div></div>
-          <div class="kpi" id="kKm"><div class="v">0</div><div class="l">km parcourus</div><div class="s"></div></div>
-          <div class="kpi" id="kCollect"><div class="v">0</div><div class="l">collectes</div><div class="s"></div></div>
-          <div class="kpi" id="kWasted"><div class="v">0</div><div class="l">trajets inutiles</div><div class="s"></div></div>
-          <div class="kpi" id="kIter"><div class="v">–</div><div class="l">itérations CBBA / meilleure réponse</div><div class="s"></div></div>
-          <div class="kpi" id="kPoa"><div class="v">–</div><div class="l">PoA = U<sub>opt</sub> / U<sub>plan</sub></div><div class="s"></div></div>
-          <div class="kpi" id="kJain"><div class="v">–</div><div class="l">équité de Jain (km)</div><div class="s"></div></div>
-          <div class="kpi" id="kUtil"><div class="v">–</div><div class="l">utilité totale Σ U<sub>c</sub></div><div class="s"></div></div>
+    <!-- ================= TABLEAU DE BORD ================= -->
+    <section class="view active" id="v-dashboard">
+      <div class="kpis">
+        <div class="card kpi">
+          <svg viewBox="0 0 24 24"><path fill="#2563eb" d="M6 19c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V7H6v12zm3-9h1.5v8H9v-8zm4.5 0H15v8h-1.5v-8zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+          <div><div class="l">Poubelles totales</div><div class="v" id="kBins">20</div><div class="s" id="kBinsS"></div></div>
+        </div>
+        <div class="card kpi">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#16a34a"/><path fill="#fff" d="m10 15.6-3.6-3.6-1.4 1.4 5 5 9-9-1.4-1.4z"/></svg>
+          <div><div class="l">Collectes effectuées</div><div class="v" id="kColl">0</div><div class="s" id="kCollS"></div></div>
+        </div>
+        <div class="card kpi">
+          <svg viewBox="0 0 24 24"><path fill="#dc2626" d="M1 21h22L12 2 1 21z"/><path fill="#fff" d="M11 9h2v6h-2zm0 7.5h2v2h-2z"/></svg>
+          <div><div class="l">Débordements</div><div class="v" id="kOv">0</div><div class="s" id="kOvS"></div></div>
+        </div>
+        <div class="card kpi">
+          <svg viewBox="0 0 24 24"><path fill="#2563eb" d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2a3 3 0 0 0 6 0h6a3 3 0 0 0 6 0h2v-5l-3-4zM6 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm13.5-9 2 2.5H17V9.5h2.5zM18 18.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>
+          <div><div class="l">Camions actifs</div><div class="v" id="kTr">4</div><div class="s" id="kTrS"></div></div>
         </div>
       </div>
-      <div class="card">
-        <h2>Camions <span style="text-transform:none;font-weight:400">– cliquez « Panne » pendant la tournée</span></h2>
-        <div id="trucks"></div>
+
+      <div class="row2">
+        <div class="card" id="mapCardDash">
+          <h2><svg viewBox="0 0 24 24"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>Carte de la ville</h2>
+          <div id="mapSlotDash"></div>
+        </div>
+        <div class="col">
+          <div class="card">
+            <h2><svg viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6a6 6 0 0 1 5.2 9l1.5 1.5A8 8 0 0 0 12 4zm0 14a6 6 0 0 1-5.2-9L5.3 7.5A8 8 0 0 0 12 20v3l4-4-4-4v3z"/></svg><span id="coordTitle">État du consensus CBBA</span></h2>
+            <div class="cbba">
+              <div>
+                <div style="text-align:center;margin-bottom:10px"><span class="pill idle" id="cbbaPill">En attente</span></div>
+                <div id="iterLine"><b>Itérations :</b> <span id="iterTxt">–</span></div>
+                <div class="iterbar"><div id="iterBar" style="width:0%"></div></div>
+                <div style="font-weight:650;margin-bottom:4px">Allocation actuelle :</div>
+                <div class="alloc" id="alloc"></div>
+                <div class="small" id="lastDecision" style="margin-top:6px"></div>
+              </div>
+              <svg id="ring" viewBox="0 0 150 150" width="150" height="150"></svg>
+            </div>
+          </div>
+          <div class="card">
+            <h2><svg viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>Métriques de performance</h2>
+            <div class="legendrow" id="perfLegend"></div>
+            <div class="minis">
+              <canvas id="miniOv"></canvas><canvas id="miniKm"></canvas><canvas id="miniJain"></canvas>
+            </div>
+            <div class="small" id="perfNote" style="margin-top:6px">Calcul…</div>
+          </div>
+        </div>
       </div>
+
+      <div class="row3">
+        <div class="card">
+          <h2><svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>Détails des poubelles <span class="more" data-goto="poubelles">Voir tout →</span></h2>
+          <table id="binsTop"></table>
+        </div>
+        <div class="card">
+          <h2><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z"/></svg>Activité récente <span class="more" data-goto="logs">Journal →</span></h2>
+          <div class="timeline" id="activity"></div>
+        </div>
+        <div class="card">
+          <h2><svg viewBox="0 0 24 24"><path d="M3 4h18v4H3zm0 6h18v4H3zm0 6h18v4H3zM5 5.5v1h2v-1zm0 6v1h2v-1zm0 6v1h2v-1z"/></svg>Informations système</h2>
+          <dl class="sys" id="sys"></dl>
+          <div style="text-align:right;margin-top:10px"><span class="badge ok" id="sysBadge">●</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CARTE ================= -->
+    <section class="view" id="v-carte">
+      <div class="card">
+        <h2><svg viewBox="0 0 24 24"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>Carte de la ville</h2>
+        <div id="mapSlotBig"></div>
+        <p class="note">Molette ou boutons +/− pour zoomer, glisser pour déplacer, ◎ pour recentrer. Les quartiers sont agrandis
+          (les bacs sont à 400 m du centre du quartier, les quartiers à 3 ; 4,5 ; 6 et 8 km du dépôt). Le fond de carte est schématique.
+          Un contour de couleur autour d'un bac indique le camion qui l'a réservé ; les pointillés montrent la suite de la tournée.</p>
+      </div>
+    </section>
+
+    <!-- ================= CAMIONS ================= -->
+    <section class="view" id="v-camions">
+      <div class="trucks" id="truckCards"></div>
+      <div class="grid2" style="margin-top:16px">
+        <div class="card"><h2>Distance par camion (km)</h2><div id="tBarsKm"></div></div>
+        <div class="card"><h2>Volume collecté par camion (m³)</h2><div id="tBarsVol"></div></div>
+      </div>
+      <p class="note" id="tJain"></p>
+      <p class="note" style="margin-top:12px">« Panne » arrête le camion au prochain pas de 10 minutes, là où il se trouve. Ses bacs non visités
+        redeviennent libres et sont repris par les autres camions à l'époque de décision suivante. « Réparer » le renvoie au dépôt.</p>
+    </section>
+
+    <!-- ================= POUBELLES ================= -->
+    <section class="view" id="v-poubelles">
+      <div class="card">
+        <h2><svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>Les 20 poubelles connectées
+          <span class="small" style="margin-left:auto;font-weight:400">cliquez sur un titre de colonne pour trier</span></h2>
+        <table id="binsAll"></table>
+        <p class="note">Type, école et marché viennent de l'ontologie OWL. w<sub>b</sub> = priorité du bac aujourd'hui
+          (1 + bonus déchets organiques + marché le jour du marché + zone sensible). Seuils : 60 % collecte groupée,
+          80 % demande de collecte, 95 % urgence (collecte permise hors horaire), 100 % débordement.</p>
+      </div>
+    </section>
+
+    <!-- ================= RESULTATS ================= -->
+    <section class="view" id="v-resultats">
+      <div class="grid2" style="margin-bottom:16px">
+        <div class="card"><h2>Km cumulés (cette simulation)</h2><canvas class="chart" id="chartKm"></canvas></div>
+        <div class="card"><h2>Débordements cumulés (cette simulation)</h2><canvas class="chart" id="chartOv"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Comparer les 7 scénarios sur la même ville</h2>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:12px" class="form2">
+          <label class="small">Graine <input id="cSeed" type="number" value="1" min="1" max="999" style="width:64px"></label>
+          <label class="small">Durée <select id="cDays"><option value="1">1 jour</option><option value="7" selected>7 jours</option></select></label>
+          <label class="small">Remplissage <select id="cRate"><option value="mqtt">rapide (7,5 %/h)</option><option value="lent">lent (3,5 %/h)</option></select></label>
+          <label class="small"><input id="cGrouped" type="checkbox" checked> Collecte groupée</label>
+          <label class="small"><input id="cFail" type="checkbox"> Panne de T003 mardi 18h10</label>
+          <button class="btn primary" id="btnCompare">Lancer la comparaison</button>
+          <span id="cStatus" class="note"></span>
+        </div>
+        <table id="cTable"></table>
+        <div class="grid2" style="margin-top:14px">
+          <div><h2>Débordements</h2><div id="cBarsOv"></div></div>
+          <div><h2>Km parcourus</h2><div id="cBarsKm"></div></div>
+        </div>
+        <p class="note">Vert : meilleure valeur de la colonne ; rouge : la pire. Mêmes chiffres que <code>python -m experiments.run_all</code> pour la même graine.</p>
+      </div>
+    </section>
+
+    <!-- ================= JOURNAL ================= -->
+    <section class="view" id="v-logs">
       <div class="card">
         <h2>Journal des agents</h2>
-        <div id="events"></div>
+        <div class="filters" id="logFilters"></div>
+        <div id="logList"></div>
       </div>
-    </div>
-  </main>
-  <div class="charts">
-    <div class="card"><h2>Km cumulés</h2><canvas class="chart" id="chartKm"></canvas></div>
-    <div class="card"><h2>Débordements cumulés</h2><canvas class="chart" id="chartOv"></canvas></div>
+    </section>
+
+    <!-- ================= PARAMETRES ================= -->
+    <section class="view" id="v-parametres">
+      <div class="card">
+        <h2>Paramètres de la simulation</h2>
+        <div class="form">
+          <label for="scenario">Scénario</label><select id="scenario"></select>
+          <label for="seed">Graine (ville et remplissage)</label><input id="seed" type="number" value="1" min="1" max="999" style="width:90px">
+          <label for="rate">Rythme de remplissage</label>
+          <select id="rate"><option value="mqtt">rapide (7,5 %/h, comme le simulateur MQTT)</option><option value="lent">lent (3,5 %/h)</option></select>
+          <label for="grouped">Collecte groupée (≥ 60 %)</label><span><input id="grouped" type="checkbox" checked> activée</span>
+          <span></span><span><button class="btn primary" id="btnReset">Appliquer et recommencer</button></span>
+        </div>
+        <h2 style="margin-top:22px">Constantes du modèle</h2>
+        <dl class="sys" id="consts"></dl>
+        <p class="note" style="margin-top:14px">Cette application fait tourner les agents en mémoire, sans broker MQTT, pour aller vite et donner des
+          résultats reproductibles. La démo en direct avec le broker MQTT reste <code>python main_cbba.py</code>.
+          L'ancienne interface est toujours disponible ici : <a href="/classique">/classique</a>.</p>
+      </div>
+    </section>
   </div>
 </div>
 
-<div id="compareView">
-  <div class="card">
-    <h2>Les 7 scénarios sur la même ville (même graine, même remplissage)</h2>
-    <div class="bar" style="padding:0 0 12px;border:0">
-      <label>Graine <input id="cSeed" type="number" value="1" min="1" max="999" style="width:64px"></label>
-      <label>Durée <select id="cDays"><option value="1">1 jour</option><option value="7" selected>7 jours</option></select></label>
-      <label>Remplissage <select id="cRate"><option value="mqtt">rapide (7,5 %/h)</option><option value="lent">lent (3,5 %/h)</option></select></label>
-      <label><input id="cGrouped" type="checkbox" checked> Collecte groupée</label>
-      <label><input id="cFail" type="checkbox"> Panne de T003 mardi 18h10</label>
-      <button id="btnCompare" class="primary">Lancer la comparaison</button>
-      <span id="cStatus" class="note"></span>
+<!-- La carte (un seul canvas, deplace entre le tableau de bord et la vue Carte) -->
+<div id="mapHolder" style="display:none">
+  <div class="mapbox" id="mapBox">
+    <canvas id="map"></canvas>
+    <div class="zoom">
+      <button id="zIn" title="Zoomer">+</button><button id="zOut" title="Dézoomer">−</button><button id="zFit" title="Recentrer" style="font-size:17px">◎</button>
     </div>
-    <table id="cTable"></table>
-    <div class="grid2">
-      <div><h2>Débordements</h2><div id="cBarsOv"></div></div>
-      <div><h2>Km parcourus</h2><div id="cBarsKm"></div></div>
+    <div class="legendbox">
+      <div><i style="background:#16a34a"></i>Bac OK (&lt; 60 %)</div>
+      <div><i style="background:#eab308"></i>Collecte groupée (60–80 %)</div>
+      <div><i style="background:#f97316"></i>Demande de collecte (≥ 80 %)</div>
+      <div><i style="background:#dc2626"></i>Critique (≥ 95 %) / débordement</div>
+      <div><i style="background:#2563eb;border-radius:3px"></i>Camion (couleur = camion)</div>
+      <div><i style="background:#1e293b;border-radius:3px"></i>Dépôt</div>
     </div>
-    <p class="note">Vert : meilleure valeur de la colonne ; rouge : la pire. Les tournées fixes ne regardent pas les capteurs :
-      elles roulent peu mais laissent déborder les bacs. Les égoïstes visent les mêmes bacs (trajets inutiles).
-      Comparez CBBA (sans planificateur central) à l'optimum centralisé.</p>
+    <div class="maphint" id="mapHint">quartier vert = ouvert à la collecte</div>
   </div>
 </div>
 
@@ -195,15 +415,17 @@ const LABELS = {
   optimum: "(4) Optimum centralisé", fixed1: "Tournées fixes 1×/jour",
   fixed2: "Tournées fixes 2×/jour", fixed3: "Tournées fixes 3×/jour",
 };
-const TRUCK_COLORS = { T001: "#2563eb", T002: "#7c3aed", T003: "#0891b2", T004: "#be185d" };
+const TRUCK_COLORS = { T001: "#2563eb", T002: "#7c3aed", T003: "#0d9488", T004: "#db2777" };
+const TYPES = { plastic: "Plastique", paper: "Papier", glass: "Verre", organic: "Organique", metal: "Métal", general: "Tout-venant" };
+const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+const J3 = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+const KIND_COLORS = { plan: "#2563eb", collect: "#16a34a", overflow: "#dc2626", failure: "#dc2626", repair: "#16a34a", wasted: "#d97706" };
 const $ = (id) => document.getElementById(id);
 
 let STATIC = null, STATE = null;
 let playing = false, busy = false, clock = 0, lastFrame = 0, sinceEvent = 0;
-let tracks = {};          // camion -> [[minute, x, y], ...]
-let states = [];          // etats recus, en attente d'affichage
-let pendingEvents = [];
-let history = [];         // [minute, km, overflows]
+let tracks = {}, states = [], pendingEvents = [], shownEvents = [], history = [], scheduled = {};
+let currentView = "dashboard";
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} :
@@ -211,57 +433,49 @@ async function api(path, body) {
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
+const fmt = (v, d = 0) => v === null || v === undefined || Number.isNaN(v) ? "–" :
+  Number(v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+function hhmm(m) { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(Math.floor(m % 60)).padStart(2, "0"); }
+function setHtml(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
-// ---------------- Carte ----------------
-// Projection : les quartiers (bacs a 400 m du centre) sont agrandis.
-const BUBBLE_IN = 0.5, BUBBLE_OUT = 2.5, ZOOM = 3;
+// ======================= Carte =======================
+const BUBBLE_IN = 0.5, BUBBLE_OUT = 2.5, ZOOM = 3.6;
 function warp(p) {
   if (!STATIC) return p;
   for (const d of STATIC.districts) {
-    const dx = p[0] - d.xy[0], dy = p[1] - d.xy[1];
-    const r = Math.hypot(dx, dy);
+    const dx = p[0] - d.xy[0], dy = p[1] - d.xy[1], r = Math.hypot(dx, dy);
     if (r < BUBBLE_OUT) {
-      let rr;
-      if (r <= BUBBLE_IN) rr = ZOOM * r;
-      else rr = ZOOM * BUBBLE_IN + (r - BUBBLE_IN) * (BUBBLE_OUT - ZOOM * BUBBLE_IN) / (BUBBLE_OUT - BUBBLE_IN);
+      const rr = r <= BUBBLE_IN ? ZOOM * r :
+        ZOOM * BUBBLE_IN + (r - BUBBLE_IN) * (BUBBLE_OUT - ZOOM * BUBBLE_IN) / (BUBBLE_OUT - BUBBLE_IN);
       const k = r > 1e-9 ? rr / r : 0;
       return [d.xy[0] + dx * k, d.xy[1] + dy * k];
     }
   }
   return p;
 }
-
 const map = $("map"), ctx = map.getContext("2d");
-let view = { s: 1, ox: 0, oy: 0 };
+let base = { s: 1, ox: 0, oy: 0 }, user = { z: 1, dx: 0, dy: 0 };
 function resizeCanvas(c) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = c.clientWidth, h = c.clientHeight;
-  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
-    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-  }
-  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  c.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
   return [w, h];
 }
-function computeView(w, h) {
+function computeBase(w, h) {
   const pts = [STATIC.depot];
-  for (const d of STATIC.districts) {
-    pts.push([d.xy[0] - BUBBLE_OUT, d.xy[1] - BUBBLE_OUT], [d.xy[0] + BUBBLE_OUT, d.xy[1] + BUBBLE_OUT]);
-  }
+  for (const d of STATIC.districts) pts.push([d.xy[0] - BUBBLE_OUT, d.xy[1] - BUBBLE_OUT], [d.xy[0] + BUBBLE_OUT, d.xy[1] + BUBBLE_OUT]);
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  const pad = 30;
-  const s = Math.min((w - 2 * pad) / (maxX - minX), (h - 2 * pad) / (maxY - minY));
-  view = { s, ox: (w - s * (maxX - minX)) / 2 - s * minX, oy: (h - s * (maxY - minY)) / 2 + s * maxY };
+  const pad = 34, s = Math.min((w - 2 * pad) / (maxX - minX), (h - 2 * pad) / (maxY - minY));
+  base = { s, ox: (w - s * (maxX - minX)) / 2 - s * minX, oy: (h - s * (maxY - minY)) / 2 + s * maxY };
 }
-const px = (p) => { const q = warp(p); return [view.ox + view.s * q[0], view.oy - view.s * q[1]]; };
-
-function fillColor(f) {
-  if (f >= 100) return "#dc2626";
-  if (f >= 80) return "#f97316";
-  if (f >= 60) return "#eab308";
-  return "#16a34a";
+const S = () => base.s * user.z;
+function px(p) {
+  const q = warp(p);
+  return [(base.ox + base.s * q[0]) * user.z + user.dx, (base.oy - base.s * q[1]) * user.z + user.dy];
 }
-function hhmm(m) { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(Math.floor(m % 60)).padStart(2, "0"); }
+function fillColor(f) { return f >= 95 ? "#dc2626" : f >= 80 ? "#f97316" : f >= 60 ? "#eab308" : "#16a34a"; }
 
 function truckPosAt(id, t, fallback) {
   const tr = tracks[id];
@@ -274,226 +488,425 @@ function truckPosAt(id, t, fallback) {
   const u = (t - a[0]) / Math.max(1e-9, b[0] - a[0]);
   return [a[1] + u * (b[1] - a[1]), a[2] + u * (b[2] - a[2])];
 }
-
-function drawMap() {
-  if (!STATIC || !STATE) return;
-  const [w, h] = resizeCanvas(map);
-  if (w < 120 || h < 120) return;   // onglet cache ou fenetre minuscule
-  computeView(w, h);
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "#eef2ef"; ctx.fillRect(0, 0, w, h);
-  const depot = px(STATIC.depot);
-  const open = new Set(STATE.open_districts);
-
-  // Routes principales depot -> quartiers
-  ctx.strokeStyle = "#d4d9d3"; ctx.lineWidth = 7; ctx.lineCap = "round";
-  for (const d of STATIC.districts) { const c = px(d.xy); ctx.beginPath(); ctx.moveTo(...depot); ctx.lineTo(...c); ctx.stroke(); }
-
-  // Quartiers
-  for (const d of STATIC.districts) {
-    const c = px(d.xy), r = view.s * ZOOM * 0.75;
-    ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 2 * Math.PI);
-    ctx.fillStyle = open.has(d.id) ? "rgba(22,163,74,0.10)" : "rgba(100,116,139,0.07)"; ctx.fill();
-    ctx.lineWidth = open.has(d.id) ? 2.5 : 1; ctx.strokeStyle = open.has(d.id) ? "#16a34a" : "#b6bec8";
-    ctx.setLineDash(open.has(d.id) ? [] : [5, 4]); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = "#334155"; ctx.font = "600 13px Segoe UI, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(d.id, c[0], c[1] - r - 20);
-    ctx.font = "11px Segoe UI, sans-serif"; ctx.fillStyle = open.has(d.id) ? "#15803d" : "#64748b";
-    ctx.fillText((open.has(d.id) ? "ouvert " : "fermé · horaire ") + hhmm(d.open) + "–" + hhmm(d.close), c[0], c[1] - r - 6);
-  }
-
-  // Depot
-  ctx.fillStyle = "#1e293b"; ctx.fillRect(depot[0] - 22, depot[1] - 12, 44, 24);
-  ctx.fillStyle = "#fff"; ctx.font = "600 10px Segoe UI, sans-serif"; ctx.textAlign = "center"; ctx.fillText("DÉPÔT", depot[0], depot[1] + 3.5);
-
-  // Tournees prevues (pointilles)
-  const now = clock;
-  const truckPx = {};
-  for (const t of STATE.trucks) {
-    const pos = truckPosAt(t.id, now, t.xy);
-    truckPx[t.id] = px(pos);
-  }
-  // Camions au meme endroit (au depot) : on les ecarte pour les voir.
-  const groups = {};
-  for (const t of STATE.trucks) {
-    const k = truckPx[t.id].map(v => Math.round(v / 8)).join(",");
-    (groups[k] = groups[k] || []).push(t.id);
-  }
-  for (const ids of Object.values(groups)) {
-    if (ids.length < 2) continue;
-    ids.forEach((id, i) => {
-      const p = truckPx[id];
-      truckPx[id] = [p[0] + (i - (ids.length - 1) / 2) * 44, p[1] + 30];
-    });
-  }
-  for (const t of STATE.trucks) {
-    if (t.failed || !t.route_xy.length) continue;
-    ctx.strokeStyle = TRUCK_COLORS[t.id]; ctx.globalAlpha = 0.55; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
-    ctx.beginPath(); ctx.moveTo(...truckPx[t.id]);
-    for (const p of t.route_xy) ctx.lineTo(...px(p));
-    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-  }
-
-  // Bacs
-  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
-  for (const b of STATE.bins) {
-    const c = px(b.xy), r = 13;
-    if (b.overflowing) {
-      ctx.beginPath(); ctx.arc(c[0], c[1], r + 5 + 4 * pulse, 0, 2 * Math.PI);
-      ctx.fillStyle = "rgba(220,38,38,0.22)"; ctx.fill();
-    }
-    ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 2 * Math.PI); ctx.fillStyle = "#fff"; ctx.fill();
-    // remplissage en "camembert"
-    ctx.beginPath(); ctx.moveTo(c[0], c[1]);
-    ctx.arc(c[0], c[1], r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.min(1, b.fill / 100));
-    ctx.closePath(); ctx.fillStyle = fillColor(b.fill); ctx.fill();
-    ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 2 * Math.PI);
-    ctx.lineWidth = b.reserved ? 3 : 1.2; ctx.strokeStyle = b.reserved ? TRUCK_COLORS[b.reserved] : "#64748b"; ctx.stroke();
-    ctx.fillStyle = "#1f2933"; ctx.font = "600 10.5px Segoe UI, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(Math.round(b.fill) + "%", c[0], c[1] + r + 12);
-    ctx.fillStyle = "#64748b"; ctx.font = "9.5px Segoe UI, sans-serif";
-    ctx.fillText(b.id, c[0], c[1] - r - 4);
-  }
-
-  // Camions
-  for (const t of STATE.trucks) {
-    const [x, y] = truckPx[t.id];
-    const col = t.failed ? "#94a3b8" : TRUCK_COLORS[t.id];
-    ctx.save(); ctx.translate(x, y);
-    ctx.shadowColor = "rgba(0,0,0,0.25)"; ctx.shadowBlur = 4;
-    ctx.fillStyle = col; roundRect(ctx, -20, -11, 40, 22, 5); ctx.fill();
-    ctx.shadowBlur = 0;
-    // jauge de chargement
-    ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.fillRect(-16, 6, 32, 3);
-    ctx.fillStyle = "#fff"; ctx.fillRect(-16, 6, 32 * Math.min(1, t.load / t.capacity), 3);
-    ctx.fillStyle = "#fff"; ctx.font = "700 10.5px Segoe UI, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(t.id, 0, 3);
-    if (t.failed) {
-      ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(-14, -14); ctx.lineTo(14, 14); ctx.moveTo(14, -14); ctx.lineTo(-14, 14); ctx.stroke();
-      ctx.fillStyle = "#dc2626"; ctx.font = "700 11px Segoe UI, sans-serif"; ctx.fillText("PANNE", 0, -17);
-    }
-    ctx.restore();
-  }
-
-  // Echelle
-  ctx.fillStyle = "#64748b"; ctx.font = "11px Segoe UI, sans-serif"; ctx.textAlign = "left";
-  const L = view.s * 2; ctx.fillRect(16, h - 18, L, 2); ctx.fillText("2 km (hors quartiers)", 16 + L + 6, h - 14);
-}
 function roundRect(g, x, y, w, h, r) {
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
-
-// ---------------- Panneaux ----------------
-const fmt = (v, d = 0) => v === null || v === undefined ? "–" : Number(v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
-function setKpi(id, v, s, alert) {
-  const el = $(id); el.querySelector(".v").textContent = v; el.querySelector(".s").textContent = s || "";
-  el.classList.toggle("alert", !!alert);
+function pillLabel(g, text, x, y, bg, fg = "#fff", size = 12) {
+  g.font = `700 ${size}px Segoe UI, sans-serif`;
+  const w = g.measureText(text).width + 14, h = size + 9;
+  g.fillStyle = bg; roundRect(g, x - w / 2, y - h / 2, w, h, h / 2); g.fill();
+  g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, x, y + 0.5); g.textBaseline = "alphabetic";
 }
-function renderPanels() {
-  const m = STATE.metrics;
-  $("clock").innerHTML = `${STATE.day_name} ${hhmm(clock)} <small>jour ${Math.min(STATIC.n_days, Math.floor(clock / 1440) + 1)}/${STATIC.n_days}${STATE.finished ? " · terminé" : ""}</small>`;
-  setKpi("kOverflow", fmt(m.overflows), fmt(m.overflow_hours, 1) + " h de bacs pleins", m.overflows > 0);
-  setKpi("kKm", fmt(m.km_total, 1), fmt(m.km_per_collection, 2) + " km par collecte");
-  setKpi("kCollect", fmt(m.collections), "remplissage moyen " + fmt(m.mean_fill_at_collection, 0) + " %");
-  setKpi("kWasted", fmt(m.wasted_visits), m.wasted_visits ? "bac déjà vidé à l'arrivée" : "aucun conflit", m.wasted_visits > 0);
-  const sc = STATIC.scenario;
-  if (sc === "cbba" || sc === "nash") {
-    setKpi("kIter", m.iterations_last === null ? "–" : fmt(m.iterations_last),
-      `moy. ${fmt(m.iterations_mean, 2)} · max ${fmt(m.iterations_max)} · ${fmt(m.epochs)} époques` + (m.not_converged ? ` · ${m.not_converged} non conv.` : ""));
-  } else if (sc.startsWith("fixed")) {
-    setKpi("kIter", "–", "pas de négociation (horaire fixe)");
-  } else {
-    setKpi("kIter", "0", `${fmt(m.epochs)} époques, décision sans échange`);
+function drawTruckIcon(g, x, y, color, failed, scale = 1) {
+  g.save(); g.translate(x, y); g.scale(scale, scale);
+  g.shadowColor = "rgba(0,0,0,.25)"; g.shadowBlur = 4; g.shadowOffsetY = 1;
+  g.fillStyle = "#fff"; roundRect(g, -24, -17, 48, 30, 8); g.fill(); g.shadowBlur = 0; g.shadowOffsetY = 0;
+  g.fillStyle = color; roundRect(g, -19, -11, 24, 15, 2); g.fill();           // caisse
+  g.beginPath(); g.moveTo(6, -6); g.lineTo(14, -6); g.lineTo(19, 0); g.lineTo(19, 4); g.lineTo(6, 4); g.closePath(); g.fill(); // cabine
+  g.fillStyle = "#cfe3ff"; g.fillRect(9, -4, 5, 4);
+  g.fillStyle = "#1f2937"; for (const wx of [-12, -2, 13]) { g.beginPath(); g.arc(wx, 6, 3.6, 0, 2 * Math.PI); g.fill(); }
+  g.fillStyle = "#fff"; for (const wx of [-12, -2, 13]) { g.beginPath(); g.arc(wx, 6, 1.4, 0, 2 * Math.PI); g.fill(); }
+  if (failed) {
+    g.strokeStyle = "#dc2626"; g.lineWidth = 3.5; g.beginPath(); g.moveTo(-14, -14); g.lineTo(14, 12); g.moveTo(14, -14); g.lineTo(-14, 12); g.stroke();
   }
-  if (sc.startsWith("fixed")) setKpi("kPoa", "–", "pas d'époque de décision");
-  else if (m.poa_inf) setKpi("kPoa", "∞", "utilité réalisée ≤ 0 (conflits)", true);
-  else setKpi("kPoa", m.poa === null ? "–" : fmt(m.poa, 3),
-    m.efficiency === null ? "" : "efficacité " + fmt(100 * m.efficiency, 1) + " % de l'optimum", m.poa > 1.05);
-  setKpi("kJain", m.jain_km === null ? "–" : fmt(m.jain_km, 3), "volume : " + fmt(m.jain_volume, 3) + " (1 = parfait)");
-  setKpi("kUtil", fmt(m.utility_total, 2), "Σ w·f − c·km, c = 0,04");
+  g.restore();
+}
+function drawBinPin(g, x, y, color, fill, overflow, reservedColor, pulse) {
+  const r = 11;
+  if (overflow) { g.beginPath(); g.arc(x, y - 16, r + 7 + 5 * pulse, 0, 2 * Math.PI); g.fillStyle = "rgba(220,38,38,.22)"; g.fill(); }
+  if (reservedColor) { g.beginPath(); g.ellipse(x, y, 11, 4.5, 0, 0, 2 * Math.PI); g.strokeStyle = reservedColor; g.lineWidth = 3; g.stroke(); }
+  g.save(); g.shadowColor = "rgba(0,0,0,.28)"; g.shadowBlur = 3; g.shadowOffsetY = 1;
+  g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x - 4, y - 7, x - r, y - 10, x - r, y - 17);
+  g.arc(x, y - 17, r, Math.PI, 0); g.bezierCurveTo(x + r, y - 10, x + 4, y - 7, x, y); g.closePath();
+  g.fillStyle = color; g.fill(); g.restore();
+  if (reservedColor) { g.strokeStyle = reservedColor; g.lineWidth = 2.5; g.stroke(); }
+  // poubelle blanche + niveau
+  g.fillStyle = "#fff"; g.fillRect(x - 5, y - 23, 10, 2);            // couvercle
+  g.fillRect(x - 2, y - 24.5, 4, 1.5);
+  g.fillStyle = "rgba(255,255,255,.45)"; roundRect(g, x - 4, y - 20, 8, 10, 1.5); g.fill();
+  const hfill = 10 * Math.min(1, fill / 100);
+  g.fillStyle = "#fff"; g.fillRect(x - 4, y - 10 - hfill, 8, hfill);
+}
 
-  const box = $("trucks"); box.innerHTML = "";
+function drawMap() {
+  if (!STATIC || !STATE) return;
+  const [w, h] = resizeCanvas(map);
+  if (w < 120 || h < 120) return;
+  computeBase(w, h);
+  const g = ctx, s = S();
+  g.clearRect(0, 0, w, h);
+  // ---- fond schematique : ilots, parcs, riviere ----
+  g.fillStyle = "#e9ece8"; g.fillRect(0, 0, w, h);
+  const o = px([0, 0]);
+  const step = Math.max(14, s * 0.9);
+  g.strokeStyle = "#f8f8f6"; g.lineWidth = Math.max(2, s * 0.09);
+  for (let x = ((o[0] % step) + step) % step; x < w; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+  for (let y = ((o[1] % step) + step) % step; y < h; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  g.fillStyle = "#cfe5c3";
+  for (const [px0, py0, rx, ry] of [[-6, 4.5, 1.4, 0.9], [5.5, -4, 1.2, 1.0], [-4, -6, 1.6, 0.8], [7.5, 5.5, 1.0, 1.0], [-10, -3.5, 0.9, 1.3]]) {
+    const c = px([px0, py0]); g.beginPath(); g.ellipse(c[0], c[1], rx * s, ry * s, 0.3, 0, 2 * Math.PI); g.fill();
+  }
+  g.strokeStyle = "#a9cdee"; g.lineWidth = Math.max(5, s * 0.35); g.lineCap = "round";
+  g.beginPath(); { const a = px([-2.2, 9]), b = px([-0.6, 2]), c = px([-1.8, -2]), d = px([-0.3, -11]);
+    g.moveTo(...a); g.bezierCurveTo(b[0], b[1], c[0], c[1], d[0], d[1]); } g.stroke();
+  // ---- routes principales depot -> quartiers ----
+  const depot = px(STATIC.depot);
+  for (const [col, lw] of [["#c9ced6", Math.max(8, s * 0.42)], ["#ffffff", Math.max(5, s * 0.3)]]) {
+    g.strokeStyle = col; g.lineWidth = lw;
+    for (const d of STATIC.districts) { const c = px(d.xy); g.beginPath(); g.moveTo(...depot); g.lineTo(...c); g.stroke(); }
+  }
+  // ---- quartiers ----
+  const open = new Set(STATE.open_districts);
+  for (const d of STATIC.districts) {
+    const c = px(d.xy), r = s * ZOOM * 0.58;
+    g.beginPath(); g.arc(c[0], c[1], r, 0, 2 * Math.PI);
+    g.fillStyle = open.has(d.id) ? "rgba(22,163,74,.10)" : "rgba(71,85,105,.06)"; g.fill();
+    g.lineWidth = open.has(d.id) ? 2.2 : 1.2; g.strokeStyle = open.has(d.id) ? "#16a34a" : "#a3acb9";
+    g.setLineDash(open.has(d.id) ? [] : [6, 5]); g.stroke(); g.setLineDash([]);
+    pillLabel(g, d.id, c[0], c[1] - r - 36, "#475569", "#fff", 13);
+    g.font = "11.5px Segoe UI, sans-serif"; g.textAlign = "center"; g.fillStyle = open.has(d.id) ? "#15803d" : "#64748b";
+    g.fillText((open.has(d.id) ? "ouvert " : "fermé · ") + hhmm(d.open) + "–" + hhmm(d.close), c[0], c[1] - r - 17);
+  }
+  // ---- depot ----
+  g.save(); g.shadowColor = "rgba(0,0,0,.3)"; g.shadowBlur = 5;
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(depot[0], depot[1] - 8, 22, 0, 2 * Math.PI); g.fill(); g.restore();
+  g.fillStyle = "#1e3a8a"; g.beginPath(); g.moveTo(depot[0] - 13, depot[1] - 9); g.lineTo(depot[0], depot[1] - 20); g.lineTo(depot[0] + 13, depot[1] - 9); g.closePath(); g.fill();
+  g.fillRect(depot[0] - 11, depot[1] - 9, 22, 13);
+  g.fillStyle = "#fff"; for (const dx of [-7, -1, 5]) g.fillRect(depot[0] + dx, depot[1] - 6, 3, 4); g.fillRect(depot[0] - 2, depot[1] - 1, 4, 5);
+  pillLabel(g, "Dépôt", depot[0], depot[1] + 25, "#0f1f3d", "#fff", 14);
+
+  // ---- positions des camions ----
+  const now = clock, truckPx = {};
+  for (const t of STATE.trucks) truckPx[t.id] = px(truckPosAt(t.id, now, t.xy));
+  const groups = {};
+  for (const t of STATE.trucks) { const k = truckPx[t.id].map(v => Math.round(v / 10)).join(","); (groups[k] = groups[k] || []).push(t.id); }
+  for (const ids of Object.values(groups)) if (ids.length > 1)
+        // camions au meme endroit (au depot) : alignes juste en dessous
+    ids.forEach((id, i) => { const p = truckPx[id]; truckPx[id] = [p[0] + (i - (ids.length - 1) / 2) * 58, p[1] + 74]; });
+  // ---- tournees en pointilles ----
   for (const t of STATE.trucks) {
-    const status = t.failed ? "<b style='color:#dc2626'>en panne</b>" : t.idle ? "au dépôt, libre" :
-      (t.route.length ? "tournée : " + t.route.map(s => s === "DEPOT" ? "dépôt" : s).join(" → ") : "en route");
-    const div = document.createElement("div"); div.className = "truck";
-    div.innerHTML = `<div class="tag" style="background:${t.failed ? "#94a3b8" : TRUCK_COLORS[t.id]}">${t.id}</div>
-      <div class="info"><b>${fmt(t.km, 1)} km</b> · ${fmt(t.volume / 1000, 1)} m³ collectés · ${t.tours} tournées<br>${status}
-        <div class="gauge" title="chargement"><div style="width:${100 * t.load / t.capacity}%"></div></div>
-        <span>${fmt(t.load)} / ${fmt(t.capacity)} L</span></div>
-      <div></div>`;
-    const btn = document.createElement("button");
-    const sch = scheduled[t.id];
-    if (sch && sch.minute > clock + 0.01) {
-      btn.textContent = sch.label + " à " + hhmm(sch.minute); btn.disabled = true;
-    } else if (t.failed) { btn.textContent = "Réparer"; btn.className = "okb"; btn.onclick = () => repair(t.id); }
-    else { btn.textContent = "Panne"; btn.className = "danger"; btn.onclick = () => fail(t.id); }
-    div.lastElementChild.appendChild(btn);
-    box.appendChild(div);
+    if (t.failed || !t.route_xy.length) continue;
+    g.strokeStyle = TRUCK_COLORS[t.id]; g.lineWidth = 2.6; g.setLineDash([2, 6]); g.lineCap = "round";
+    g.beginPath(); g.moveTo(...truckPx[t.id]); for (const p of t.route_xy) g.lineTo(...px(p)); g.stroke(); g.setLineDash([]);
+  }
+  // ---- bacs ----
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+  for (const b of STATE.bins) {
+    const c = px(b.xy);
+    drawBinPin(g, c[0], c[1], fillColor(b.fill), b.fill, b.overflowing, b.reserved ? TRUCK_COLORS[b.reserved] : null, pulse);
+    g.font = "600 10.5px Segoe UI, sans-serif"; g.textAlign = "center"; g.fillStyle = "#1f2937";
+    g.fillText(Math.round(b.fill) + "%", c[0], c[1] + 12);
+    if (user.z > 1.25) { g.fillStyle = "#475569"; g.font = "10px Segoe UI, sans-serif"; g.fillText(b.id, c[0], c[1] + 23); }
+  }
+  // ---- camions ----
+  for (const t of STATE.trucks) {
+    const [x, y] = truckPx[t.id], col = t.failed ? "#94a3b8" : TRUCK_COLORS[t.id];
+    drawTruckIcon(g, x, y - 18, col, t.failed);
+    pillLabel(g, t.failed ? t.id + " · panne" : t.id, x, y + 6, t.failed ? "#dc2626" : col, "#fff", 12);
+    // jauge de chargement
+    g.fillStyle = "rgba(0,0,0,.12)"; g.fillRect(x - 16, y + 16, 32, 3);
+    g.fillStyle = col; g.fillRect(x - 16, y + 16, 32 * Math.min(1, t.load / t.capacity), 3);
   }
 }
-function pushEvents(evts) {
-  for (const e of evts) {
-    if (e.id <= sinceEvent) continue;          // deja recu
-    pendingEvents.push(e); sinceEvent = e.id;
-  }
-  pendingEvents.sort((a, b) => a.minute - b.minute || a.id - b.id);
+// ---- zoom / deplacement ----
+function zoomAt(f, cx, cy) {
+  const nz = Math.max(0.6, Math.min(4, user.z * f)); f = nz / user.z;
+  user.dx = cx - (cx - user.dx) * f; user.dy = cy - (cy - user.dy) * f; user.z = nz;
 }
-function flushEvents() {
-  const box = $("events");
-  let changed = false;
-  while (pendingEvents.length && pendingEvents[0].minute <= clock + 0.01) {
-    const e = pendingEvents.shift();
-    const d = document.createElement("div");
-    d.innerHTML = `<span class="t">${["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"][Math.floor(e.minute / 1440) % 7]} ${hhmm(e.minute)}</span><span class="${e.kind}"></span>`;
-    d.lastElementChild.textContent = e.text;
-    box.prepend(d); changed = true;
-  }
-  if (changed) while (box.children.length > 150) box.lastElementChild.remove();
+$("zIn").onclick = () => zoomAt(1.3, map.clientWidth / 2, map.clientHeight / 2);
+$("zOut").onclick = () => zoomAt(1 / 1.3, map.clientWidth / 2, map.clientHeight / 2);
+$("zFit").onclick = () => { user = { z: 1, dx: 0, dy: 0 }; };
+map.addEventListener("wheel", (e) => { e.preventDefault(); const r = map.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+let drag = null;
+map.addEventListener("mousedown", (e) => { drag = [e.clientX, e.clientY]; map.classList.add("drag"); });
+window.addEventListener("mouseup", () => { drag = null; map.classList.remove("drag"); });
+window.addEventListener("mousemove", (e) => { if (!drag) return; user.dx += e.clientX - drag[0]; user.dy += e.clientY - drag[1]; drag = [e.clientX, e.clientY]; });
+
+function placeMap(view) {
+  const box = $("mapBox");
+  if (view === "carte") { $("mapSlotBig").appendChild(box); map.style.height = "max(560px, calc(100vh - 250px))"; }
+  else { $("mapSlotDash").appendChild(box); map.style.height = "540px"; }
 }
 
-// ---------------- Graphiques ----------------
+// ======================= Panneaux =======================
+function binStatus(b) {
+  if (b.overflowing) return ["Débordement", "#dc2626"];
+  if (b.fill >= STATIC.emergency_fill) return ["Critique", "#dc2626"];
+  if (b.fill >= STATIC.request_threshold) return ["Prioritaire", "#f97316"];
+  if (b.fill >= STATIC.grouped_threshold) return ["À surveiller", "#eab308"];
+  return ["OK", "#16a34a"];
+}
+function nextAction(b) {
+  if (b.reserved) return "Réservé par " + b.reserved;
+  const d = STATIC.districts.find(x => x.id === b.district);
+  const isOpen = STATE.open_districts.includes(b.district);
+  if (b.fill >= STATIC.emergency_fill) return "Urgence, même hors horaire";
+  if (b.fill >= STATIC.request_threshold) return isOpen ? "Prochaine décision" : `Attend ${hhmm(d.open)} ou 95 %`;
+  if (b.fill >= STATIC.grouped_threshold) return "Groupée si voisin urgent";
+  return "–";
+}
+function lvlCell(f) {
+  return `<div class="lvl"><div class="bar"><div style="width:${Math.min(100, f)}%;background:${fillColor(f)}"></div></div><span>${fmt(f, 0)} %</span></div>`;
+}
+function statusCell(b) { const [t, c] = binStatus(b); return `<span class="st" style="color:${c}"><i style="background:${c}"></i>${t}</span>`; }
+
+function renderKpis() {
+  const m = STATE.metrics;
+  const nReq = STATE.bins.filter(b => b.fill >= STATIC.request_threshold).length;
+  $("kBins").textContent = STATE.bins.length;
+  $("kBinsS").textContent = nReq ? `${nReq} demandent une collecte (≥ 80 %)` : "aucune demande de collecte";
+  $("kColl").innerHTML = fmt(m.collections);
+  $("kCollS").textContent = `${m.bins_collected} / ${STATE.bins.length} bacs vidés au moins une fois`;
+  $("kOv").textContent = fmt(m.overflows);
+  $("kOvS").textContent = `${fmt(m.overflow_hours, 1)} h de bacs pleins`;
+  const active = STATE.trucks.filter(t => !t.failed), moving = active.filter(t => !t.idle);
+  $("kTr").textContent = `${active.length} / ${STATE.trucks.length}`;
+  $("kTrS").textContent = `${moving.length} en tournée` + (active.length < STATE.trucks.length ? ` · ${STATE.trucks.length - active.length} en panne` : "");
+}
+
+function truckSvg(color) {
+  return `<svg viewBox="0 0 30 20"><rect x="1" y="3" width="17" height="11" rx="1.5" fill="${color}"/><path d="M18 6h6l4 5v3H18z" fill="${color}"/><rect x="20" y="7.5" width="3.5" height="3" fill="#dbeafe"/><circle cx="7" cy="15.5" r="2.6" fill="#1f2937"/><circle cx="23" cy="15.5" r="2.6" fill="#1f2937"/></svg>`;
+}
+function renderCoordination() {
+  const sc = STATIC.scenario, le = STATE.last_epoch, m = STATE.metrics, pill = $("cbbaPill");
+  const titles = { cbba: "État du consensus CBBA", nash: "État de l'équilibre de Nash", optimum: "Planificateur centralisé", selfish: "Décisions des agents égoïstes" };
+  $("coordTitle").textContent = titles[sc] || "Tournées fixes";
+  let cls = "idle", txt = "En attente", iter = null, max = STATIC.max_iterations;
+  if (sc.startsWith("fixed")) { cls = "info"; txt = "Horaire fixe"; }
+  else if (le) {
+    if (sc === "cbba") { cls = le.converged ? "ok" : "bad"; txt = le.converged ? "Convergé ✓" : "Non convergé"; iter = le.iterations; }
+    else if (sc === "nash") { cls = "ok"; txt = "Équilibre ✓"; iter = le.iterations; max = Math.max(1, m.iterations_max || 0); }
+    else if (sc === "optimum") { cls = "info"; txt = "Optimum calculé"; }
+    else { cls = "bad"; txt = "Sans coordination"; }
+  }
+  pill.className = "pill " + cls; pill.textContent = txt;
+  if (sc === "cbba" || sc === "nash") {
+    $("iterLine").style.display = ""; $("iterBar").parentElement.style.display = "";
+    $("iterLine").firstElementChild.textContent = sc === "nash" ? "Tours de meilleure réponse :" : "Itérations :";
+    $("iterTxt").textContent = iter === null ? "–" : sc === "nash" ? `${iter} (max. depuis le début : ${max})` :
+      `${iter} / ${max}` + (iter === 0 ? " (accord dès le premier échange)" : "");
+    $("iterBar").style.width = iter === null ? "0%" : Math.min(100, 100 * iter / max) + "%";
+    $("iterBar").style.background = le && !le.converged ? "#dc2626" : "#16a34a";
+  } else { $("iterLine").style.display = "none"; $("iterBar").parentElement.style.display = "none"; }
+  $("alloc").innerHTML = STATE.trucks.map(t => {
+    const route = t.route.filter(s => s !== "DEPOT");
+    let txt = t.failed ? "<span style='color:#dc2626'>en panne</span>" : route.length ? "→ " + route.join(", ") : (t.route.length ? "→ retour au dépôt" : "<span class='small'>au dépôt (libre)</span>");
+    return `<div>${truckSvg(t.failed ? "#94a3b8" : TRUCK_COLORS[t.id])}<b>${t.id}</b> ${txt}</div>`;
+  }).join("");
+  // Egoistes : plusieurs camions peuvent viser le meme bac.
+  const seen = {}, dup = new Set();
+  for (const t of STATE.trucks) for (const b of t.route) if (b !== "DEPOT") { if (seen[b]) dup.add(b); seen[b] = 1; }
+  if (dup.size) $("alloc").innerHTML += `<div style="color:#dc2626;font-weight:600">⚠ Même bac visé par plusieurs camions : ${[...dup].join(", ")}</div>`;
+  $("lastDecision").textContent = le ? `Dernière décision : ${J3[Math.floor(le.minute / 1440) % 7]} ${hhmm(le.minute)} · ${le.n_bins} bacs proposés · ${le.n_trucks} camion(s) libre(s)` +
+    (le.decision_ms != null ? ` · ${fmt(le.decision_ms, 0)} ms` : "") : (sc.startsWith("fixed") ? "Chaque camion fait son quartier à heure fixe, sans négociation." : "Pas encore de décision.");
+  // anneau : les camions autour du resultat
+  const ring = $("ring"), cx = 75, cy = 75, R = 52;
+  let html = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="4 5"/>`;
+  STATE.trucks.forEach((t, i) => {
+    const a = -Math.PI / 2 + i * 2 * Math.PI / STATE.trucks.length, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    html += `<g transform="translate(${x - 15},${y - 10})">${truckSvg(t.failed ? "#94a3b8" : TRUCK_COLORS[t.id]).replace("<svg", '<svg width="30" height="20"')}</g>`;
+  });
+  const okc = cls === "ok" ? "#16a34a" : cls === "bad" ? "#dc2626" : cls === "info" ? "#2563eb" : "#94a3b8";
+  html += `<circle cx="${cx}" cy="${cy}" r="17" fill="${okc}"/>`;
+  html += cls === "ok" ? `<path d="M${cx - 8} ${cy}l5 5 10-10" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` :
+    cls === "bad" ? `<path d="M${cx - 6} ${cy - 6}l12 12M${cx + 6} ${cy - 6}l-12 12" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>` :
+    `<circle cx="${cx}" cy="${cy}" r="4" fill="#fff"/>`;
+  ring.innerHTML = html;
+}
+
+function renderBinsTop() {
+  const rows = [...STATE.bins].sort((a, b) => b.fill - a.fill).slice(0, 5);
+  $("binsTop").innerHTML = `<tr><th>ID</th><th>Quartier</th><th>Type</th><th>Niveau</th><th>Statut</th><th>Prochaine action</th></tr>` +
+    rows.map(b => `<tr><td><b>${b.id}</b></td><td>${b.district}</td><td>${TYPES[STATIC.bins[b.id].waste_type] || STATIC.bins[b.id].waste_type}</td>
+      <td style="min-width:120px">${lvlCell(b.fill)}</td><td>${statusCell(b)}</td><td class="small">${nextAction(b)}</td></tr>`).join("");
+}
+let binSort = { key: "fill", dir: -1 };
+function renderBinsAll() {
+  const cols = [["id", "ID"], ["district", "Quartier"], ["type", "Type"], ["fill", "Niveau"], ["status", "Statut"], ["priority", "w_b"],
+    ["school", "École"], ["market", "Marché aujourd'hui"], ["collections", "Collectes"], ["overflows", "Débordements"], ["action", "Prochaine action"]];
+  const val = (b, k) => k === "type" ? STATIC.bins[b.id].waste_type : k === "school" ? STATIC.bins[b.id].sensitive : k === "status" ? b.fill : b[k];
+  const rows = [...STATE.bins].sort((a, b) => { const x = val(a, binSort.key), y = val(b, binSort.key); return (x > y ? 1 : x < y ? -1 : 0) * binSort.dir; });
+  setHtml($("binsAll"), "<tr>" + cols.map(([k, l]) => `<th class="sort" data-k="${k}">${l}${binSort.key === k ? (binSort.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>" +
+    rows.map(b => `<tr><td><b>${b.id}</b></td><td>${b.district}</td><td>${TYPES[STATIC.bins[b.id].waste_type] || ""}</td><td style="min-width:150px">${lvlCell(b.fill)}</td>
+      <td>${statusCell(b)}</td><td>${fmt(b.priority, 2)}</td><td>${STATIC.bins[b.id].sensitive ? "oui" : ""}</td><td>${b.market ? "oui" : ""}</td>
+      <td>${b.collections}</td><td style="color:${b.overflows ? "#dc2626" : "inherit"}">${b.overflows}</td><td class="small">${nextAction(b)}</td></tr>`).join(""));
+}
+$("binsAll").addEventListener("pointerdown", (e) => {
+  const th = e.target.closest("th.sort"); if (!th) return;
+  const k = th.dataset.k; binSort = { key: k, dir: binSort.key === k ? -binSort.dir : (k === "id" || k === "district" ? 1 : -1) }; renderBinsAll();
+});
+function renderActivity() {
+  const last = shownEvents.slice(-5).reverse();
+  $("activity").innerHTML = last.length ? last.map(e => `<div class="tl"><span class="d" style="background:${KIND_COLORS[e.kind] || "#64748b"}"></span>
+    <span class="t">${J3[Math.floor(e.minute / 1440) % 7]} ${hhmm(e.minute)}</span><span>${esc(e.text)}</span></div>`).join("") :
+    `<div class="small">Lancez la simulation (▶ Lecture).</div>`;
+}
+function renderSystem() {
+  const m = STATE.metrics, sc = STATIC.scenario;
+  const rows = [
+    ["Communication", "En mémoire (sans broker MQTT)"],
+    ["Messages CBBA échangés", sc === "cbba" ? fmt(m.messages_total) : "– (pas de CBBA)"],
+    ["Temps de décision", m.decision_ms_last == null ? "–" : `${fmt(m.decision_ms_last, 0)} ms (moy. ${fmt(m.decision_ms_mean, 0)} ms)`],
+    ["Époques de décision", fmt(m.epochs)],
+    ["PoA (U_opt / U_plan)", sc.startsWith("fixed") ? "–" : m.poa_inf ? "∞" : m.poa == null ? "–" : fmt(m.poa, 3)],
+    ["Ontologie OWL", `chargée · ${Object.keys(STATIC.bins).length} bacs, ${STATIC.districts.length} horaires`],
+    ["Graine · pas de temps", `${STATIC.seed} · ${STATIC.step_min} min`],
+  ];
+  $("sys").innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd>: ${b}</dd>`).join("");
+  const badge = $("sysBadge");
+  if (STATE.finished) { badge.className = "badge done"; badge.textContent = "Simulation terminée (7 jours)"; }
+  else if (playing) { badge.className = "badge ok"; badge.textContent = "✓ Simulation en cours"; }
+  else { badge.className = "badge pause"; badge.textContent = "❚❚ Simulation en pause"; }
+}
+function renderHeader() {
+  const day = Math.min(STATIC.n_days - 1, Math.floor(clock / 1440));
+  $("hClock").textContent = `${JOURS[day % 7]} ${hhmm(clock)}`;
+  $("hScenario").textContent = LABELS[STATIC.scenario] + ` · jour ${day + 1}/${STATIC.n_days}`;
+  const dot = $("hDot");
+  if (STATE.finished && clock >= serverMinute()) { dot.className = "dot"; $("hStatus").textContent = "Simulation terminée"; }
+  else if (playing) { dot.className = "dot run"; $("hStatus").textContent = "Simulation en cours…"; }
+  else { dot.className = "dot pause"; $("hStatus").textContent = "En pause"; }
+}
+function renderTrucks() {
+  setHtml($("truckCards"), STATE.trucks.map(t => {
+    const route = t.route.map(s => s === "DEPOT" ? "dépôt" : s).join(" → ");
+    const col = t.failed ? "#94a3b8" : TRUCK_COLORS[t.id];
+    const sch = scheduled[t.id];
+    let btn;
+    if (sch && sch.minute > clock + 0.01) btn = `<button class="btn" disabled>${sch.label} à ${hhmm(sch.minute)}</button>`;
+    else if (t.failed) btn = `<button class="btn good" data-repair="${t.id}">Réparer</button>`;
+    else btn = `<button class="btn danger" data-fail="${t.id}">Panne</button>`;
+    return `<div class="card tcard"><div class="top">${truckSvg(col).replace("<svg", '<svg width="64" height="42"')}
+      <div><div class="name" style="color:${col}">${t.id}</div><div class="small">${t.failed ? "<b style='color:#dc2626'>en panne</b>" : t.idle ? "au dépôt, libre" : "en tournée"}</div></div></div>
+      <dl><dt>Capacité</dt><dd>${fmt(t.capacity)} L</dd><dt>Distance</dt><dd>${fmt(t.km, 1)} km</dd>
+      <dt>Volume collecté</dt><dd>${fmt(t.volume / 1000, 1)} m³</dd><dt>Tournées</dt><dd>${t.tours}</dd>
+      <dt>Trajets inutiles</dt><dd>${t.wasted}</dd><dt>Tournée</dt><dd>${route || "–"}</dd></dl>
+      <div class="small">Chargement : ${fmt(t.load)} / ${fmt(t.capacity)} L</div>
+      <div class="gauge"><div style="width:${100 * t.load / t.capacity}%;background:${col}"></div></div>${btn}</div>`;
+  }).join(""));
+  const tb = (key, div) => { const max = Math.max(1e-9, ...STATE.trucks.map(t => t[key] / div));
+    return STATE.trucks.map(t => `<div class="hbar"><span><b style="color:${TRUCK_COLORS[t.id]}">${t.id}</b>${t.failed ? " (panne)" : ""}</span>
+      <div class="track"><div class="fill" style="width:${100 * t[key] / div / max}%;background:${TRUCK_COLORS[t.id]}"></div></div><span>${fmt(t[key] / div, 1)}</span></div>`).join(""); };
+  setHtml($("tBarsKm"), tb("km", 1)); setHtml($("tBarsVol"), tb("volume", 1000));
+  const m = STATE.metrics;
+  $("tJain").textContent = `Équité de Jain entre les camions en service : km ${fmt(m.jain_km, 3)} · volume ${fmt(m.jain_volume, 3)} (1 = parfaitement équitable, 0,25 = tout sur un seul camion).`;
+}
+// Clic sur Panne / Reparer : ecoute sur le conteneur (la liste est redessinee souvent).
+$("truckCards").addEventListener("pointerdown", (e) => {
+  const b = e.target.closest("button"); if (!b || b.disabled) return;
+  if (b.dataset.fail) fail(b.dataset.fail); else if (b.dataset.repair) repair(b.dataset.repair);
+});
+// ---- journal ----
+const LOG_KINDS = { plan: "Décisions", collect: "Collectes", overflow: "Débordements", wasted: "Trajets inutiles", failure: "Pannes", repair: "Réparations" };
+let logFilter = new Set(Object.keys(LOG_KINDS)), logDirty = true;
+$("logFilters").innerHTML = Object.entries(LOG_KINDS).map(([k, l]) => `<label><input type="checkbox" data-k="${k}" checked> <span class="k-${k}">${l}</span></label>`).join("");
+for (const cb of $("logFilters").querySelectorAll("input")) cb.onchange = () => { cb.checked ? logFilter.add(cb.dataset.k) : logFilter.delete(cb.dataset.k); logDirty = true; };
+function renderLogs() {
+  if (!logDirty) return; logDirty = false;
+  $("logList").innerHTML = shownEvents.filter(e => logFilter.has(e.kind)).slice(-400).reverse()
+    .map(e => `<div><span class="t">${J3[Math.floor(e.minute / 1440) % 7]} ${hhmm(e.minute)}</span><span class="k-${e.kind}">${esc(e.text)}</span></div>`).join("") ||
+    `<div class="small">Aucun événement pour l'instant.</div>`;
+}
+// ---- constantes ----
+function renderConsts() {
+  $("consts").innerHTML = [
+    ["Ville", "4 quartiers × 5 bacs de 1000 L, à 3 ; 4,5 ; 6 et 8 km du dépôt"],
+    ["Camions", STATIC.trucks.map(t => `${t.id} ${fmt(t.capacity)} L`).join(" · ")],
+    ["Utilité", `U_c = Σ w_b f_b − c·distance, c = ${fmt(STATIC.distance_cost, 2)} par km`],
+    ["Vitesse · durée max", `${fmt(STATIC.speed_kmh)} km/h · T_max = ${fmt(STATIC.tmax_min)} min`],
+    ["Seuils", `groupée ${fmt(STATIC.grouped_threshold)} % · demande ${fmt(STATIC.request_threshold)} % · urgence ${fmt(STATIC.emergency_fill)} %`],
+    ["CBBA", `au plus ${STATIC.max_iterations} itérations par décision`],
+  ].map(([a, b]) => `<dt>${a}</dt><dd>: ${b}</dd>`).join("");
+}
+
+// ---- graphiques ----
+function niceMax(v, isRatio) { if (isRatio) return 1; if (v <= 0) return 3; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= v) return k * p; return 10 * p; }
+function miniBars(canvas, title, values, colors, digits, isRatio) {
+  const [w, h] = resizeCanvas(canvas), g = canvas.getContext("2d");
+  if (w < 60) return;
+  g.clearRect(0, 0, w, h);
+  const L = 40, B = 20, T = 18, R = 6, maxV = niceMax(Math.max(...values.map(v => v ?? 0)) * 1.08, isRatio);
+  g.font = "600 12px Segoe UI, sans-serif"; g.fillStyle = "#1f2937"; g.textAlign = "center"; g.fillText(title, (L + w - R) / 2, h - 4);
+  g.font = "10.5px Segoe UI, sans-serif"; g.strokeStyle = "#e5e7eb"; g.fillStyle = "#6b7280";
+  for (let k = 0; k <= 4; k++) {
+    const y = T + (h - T - B) * (1 - k / 4); g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
+    g.textAlign = "right"; g.fillText(fmt(maxV * k / 4, isRatio ? 2 : (maxV < 4 ? 1 : 0)), L - 5, y + 3.5);
+  }
+  const n = values.length, slot = (w - L - R) / n, bw = Math.min(26, slot * 0.66);
+  values.forEach((v, i) => {
+    const x = L + slot * i + (slot - bw) / 2, bh = (h - T - B) * Math.min(1, (v ?? 0) / maxV);
+    g.fillStyle = colors[i]; roundRect(g, x, T + (h - T - B) - bh, bw, Math.max(bh, 0.5), 2); g.fill();
+    g.fillStyle = "#374151"; g.textAlign = "center"; g.font = "600 10px Segoe UI, sans-serif";
+    g.fillText(fmt(v, digits), x + bw / 2, T + (h - T - B) - bh - 3);
+  });
+}
+const PERF = [["cbba", "CBBA", "#2563eb"], ["nash", "Nash", "#f97316"], ["optimum", "Centralisé", "#16a34a"], ["fixed1", "Tournées fixes 1×/j", "#7c3aed"]];
+let perfData = null, perfKey = "";
+async function loadPerf() {
+  const key = [STATIC.seed, STATIC.fill_rate, STATIC.grouped].join("|");
+  if (key === perfKey) return; perfKey = key; perfData = null; $("perfNote").textContent = "Calcul des 7 jours pour chaque scénario…";
+  try {
+    const res = await api("/api/compare", { seed: STATIC.seed, n_days: 7, fill_rate: STATIC.fill_rate, grouped: STATIC.grouped, failure: false });
+    if (key !== perfKey) return;
+    perfData = res;
+    $("perfNote").textContent = `Semaine complète (7 jours), graine ${res.seed}, même ville. Chaque graphique a sa propre échelle ; l'équité de Jain va de 0 à 1.`;
+  } catch (e) { $("perfNote").textContent = "Erreur : " + e.message; }
+}
+$("perfLegend").innerHTML = PERF.map(([, l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join("");
+function renderPerf() {
+  if (!perfData) return;
+  const rows = PERF.map(([id]) => perfData.rows.find(r => r.scenario === id)), colors = PERF.map(p => p[2]);
+  miniBars($("miniOv"), "Débordements", rows.map(r => r.overflows), colors, 0, false);
+  miniBars($("miniKm"), "Distance (km)", rows.map(r => r.km_total), colors, 0, false);
+  miniBars($("miniJain"), "Équité de Jain (km)", rows.map(r => r.jain_km), colors, 2, true);
+}
 function drawChart(canvas, idx, color, unit) {
-  const [w, h] = resizeCanvas(canvas); const g = canvas.getContext("2d");
+  const [w, h] = resizeCanvas(canvas), g = canvas.getContext("2d");
   if (w < 80 || h < 60) return;
   g.clearRect(0, 0, w, h);
-  const data = history.filter(p => p[0] <= clock + 0.01);
-  const maxX = STATIC.n_days * 1440;
+  const data = history.filter(p => p[0] <= clock + 0.01), maxX = STATIC.n_days * 1440;
   const maxY = Math.max(3, Math.ceil(Math.max(0, ...data.map(p => p[idx])) * 1.1 / 3) * 3);
   const L = 44, B = 20, T = 8, R = 10;
-  g.strokeStyle = "#e3e6ea"; g.lineWidth = 1; g.fillStyle = "#6b7785"; g.font = "10.5px Segoe UI, sans-serif";
-  for (let k = 0; k <= 3; k++) {
-    const y = T + (h - T - B) * (1 - k / 3);
-    g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
-    g.textAlign = "right"; g.fillText(fmt(maxY * k / 3), L - 6, y + 3);
-  }
+  g.strokeStyle = "#e3e6ea"; g.fillStyle = "#6b7785"; g.font = "10.5px Segoe UI, sans-serif";
+  for (let k = 0; k <= 3; k++) { const y = T + (h - T - B) * (1 - k / 3); g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.textAlign = "right"; g.fillText(fmt(maxY * k / 3), L - 6, y + 3); }
   g.textAlign = "center";
   for (let d = 0; d <= STATIC.n_days; d++) {
     const x = L + (w - L - R) * d * 1440 / maxX;
-    if (d < STATIC.n_days) g.fillText(["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"][d % 7], x + (w - L - R) / STATIC.n_days / 2, h - 5);
+    if (d < STATIC.n_days) g.fillText(J3[d % 7], x + (w - L - R) / STATIC.n_days / 2, h - 5);
     g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
   }
   if (data.length < 2) return;
   g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
   data.forEach((p, i) => { const x = L + (w - L - R) * p[0] / maxX, y = T + (h - T - B) * (1 - p[idx] / maxY); i ? g.lineTo(x, y) : g.moveTo(x, y); });
   g.stroke();
-  const last = data[data.length - 1];
-  g.fillStyle = color; g.textAlign = "left"; g.font = "600 11px Segoe UI, sans-serif";
-  g.fillText(fmt(last[idx], idx === 1 ? 0 : 0) + unit, Math.min(w - 60, L + (w - L - R) * last[0] / maxX + 4), T + 12);
+  const last = data[data.length - 1]; g.fillStyle = color; g.textAlign = "left"; g.font = "600 11px Segoe UI, sans-serif";
+  g.fillText(fmt(last[idx]) + unit, Math.min(w - 60, L + (w - L - R) * last[0] / maxX + 4), T + 12);
 }
 
-// ---------------- Boucle ----------------
-function applyState(st) {
-  states.push(st);
-  history.push([st.minute, st.metrics.km_total, st.metrics.overflows]);
-  pushEvents(st.events);
+function renderPanels() {
+  if (!STATE) return;
+  renderHeader();
+  if (currentView === "dashboard") { renderKpis(); renderCoordination(); renderBinsTop(); renderActivity(); renderSystem(); renderPerf(); }
+  if (currentView === "camions") renderTrucks();
+  if (currentView === "poubelles") renderBinsAll();
+  if (currentView === "logs") renderLogs();
+  if (currentView === "resultats") { drawChart($("chartKm"), 1, "#2563eb", " km"); drawChart($("chartOv"), 2, "#dc2626", ""); }
 }
-function currentState() {
-  while (states.length > 1 && states[1].minute <= clock + 0.01) states.shift();
-  return states[0];
+
+// ======================= Boucle =======================
+function pushEvents(evts) {
+  for (const e of evts) { if (e.id <= sinceEvent) continue; pendingEvents.push(e); sinceEvent = e.id; }
+  pendingEvents.sort((a, b) => a.minute - b.minute || a.id - b.id);
 }
+function flushEvents() {
+  let n = 0;
+  while (pendingEvents.length && pendingEvents[0].minute <= clock + 0.01) { shownEvents.push(pendingEvents.shift()); n++; }
+  if (n) { logDirty = true; if (shownEvents.length > 1500) shownEvents = shownEvents.slice(-1000); }
+}
+function applyState(st) { states.push(st); history.push([st.minute, st.metrics.km_total, st.metrics.overflows]); pushEvents(st.events); }
+function currentState() { while (states.length > 1 && states[1].minute <= clock + 0.01) states.shift(); return states[0]; }
+function serverMinute() { return states.length ? states[states.length - 1].minute : 0; }
 async function fetchSteps(n) {
   busy = true;
   try {
@@ -506,134 +919,104 @@ async function fetchSteps(n) {
     applyState(res.state);
   } finally { busy = false; }
 }
-function serverMinute() { return states.length ? states[states.length - 1].minute : 0; }
-
 function frame(ts) {
   const dt = lastFrame ? Math.min(0.1, (ts - lastFrame) / 1000) : 0; lastFrame = ts;
   const speed = Number($("speed").value);
-  if (playing) {
-    const target = clock + dt * speed;
-    clock = Math.min(target, serverMinute());
+  if (playing && STATIC) {
+    clock = Math.min(clock + dt * speed, serverMinute());
     const last = states[states.length - 1];
     // Le serveur garde au plus ~1 pas d'avance : une panne demandee
-    // arrive donc au prochain pas de 10 min, sans saut de l'horloge.
-    if (!busy && !last.finished && serverMinute() - clock < Math.max(STATIC.step_min / 2, speed * 0.35)) {
+    // arrive au prochain pas de 10 min, sans saut de l'horloge.
+    if (!busy && !last.finished && serverMinute() - clock < Math.max(STATIC.step_min / 2, speed * 0.35))
       fetchSteps(Math.max(1, Math.min(144, Math.ceil(speed * 0.25 / STATIC.step_min)))).catch(console.error);
-    }
-    if (last.finished && clock >= serverMinute()) { setPlaying(false); }
+    if (last.finished && clock >= serverMinute()) setPlaying(false);
   }
   STATE = currentState() || STATE;
   flushEvents();
-  drawMap();
-  renderPanelsThrottled(ts);
+  if (currentView === "dashboard" || currentView === "carte") drawMap();
+  if (ts - lastPanel > 200) { lastPanel = ts; renderPanels(); }
   requestAnimationFrame(frame);
 }
 let lastPanel = 0;
-function renderPanelsThrottled(ts) {
-  if (ts - lastPanel < 150) return; lastPanel = ts;
-  renderPanels();
-  drawChart($("chartKm"), 1, "#2563eb", " km");
-  drawChart($("chartOv"), 2, "#dc2626", "");
-}
+function setPlaying(p) { playing = p; $("btnPlay").textContent = p ? "❚❚ Pause" : "▶ Lecture"; if (STATE) renderPanels(); }
 
-function setPlaying(p) {
-  playing = p; $("btnPlay").textContent = p ? "❚❚ Pause" : "▶ Lecture";
-}
 async function reset() {
   setPlaying(false);
-  const res = await api("/api/reset", {
-    scenario: $("scenario").value, seed: Number($("seed").value),
-    fill_rate: $("rate").value, grouped: $("grouped").checked, n_days: 7,
-  });
-  STATIC = res.static; tracks = {}; scheduled = {}; states = []; pendingEvents = []; history = []; sinceEvent = 0; clock = 0;
-  $("events").innerHTML = "";
+  const res = await api("/api/reset", { scenario: $("scenario").value, seed: Number($("seed").value), fill_rate: $("rate").value, grouped: $("grouped").checked, n_days: 7 });
+  STATIC = res.static;
+  for (const b of document.querySelectorAll("#scenbar button")) b.classList.toggle("active", b.dataset.sc === STATIC.scenario);
+  tracks = {}; states = []; pendingEvents = []; shownEvents = []; history = []; sinceEvent = 0; clock = 0; scheduled = {}; logDirty = true;
   applyState(res.state); STATE = res.state;
-  renderPanels();
+  renderConsts(); renderPanels(); loadPerf();
 }
-async function syncNow() {
-  // Aligne l'horloge affichee sur le serveur avant une panne/reparation.
-  while (busy) await new Promise(r => setTimeout(r, 20));
-  clock = serverMinute(); STATE = currentState();
-}
-// Panne / reparation : appliquees au prochain pas de simulation
-// (comme dans experiments/simulator.py, ou la panne tombe sur un pas).
-let scheduled = {};
-async function fail(id) {
+async function syncNow() { while (busy) await new Promise(r => setTimeout(r, 20)); clock = serverMinute(); STATE = currentState(); }
+async function truckAction(path, id, label) {
   while (busy) await new Promise(r => setTimeout(r, 20));
   busy = true;
-  try {
-    const res = await api("/api/fail", { truck: id, since: sinceEvent });
-    scheduled[id] = { minute: res.state.minute, label: "Panne" }; applyState(res.state);
-  } finally { busy = false; }
+  try { const res = await api(path, { truck: id, since: sinceEvent }); scheduled[id] = { minute: res.state.minute, label }; applyState(res.state); }
+  finally { busy = false; }
   renderPanels();
 }
-async function repair(id) {
-  while (busy) await new Promise(r => setTimeout(r, 20));
-  busy = true;
-  try {
-    const res = await api("/api/repair", { truck: id, since: sinceEvent });
-    scheduled[id] = { minute: res.state.minute, label: "Réparation" }; applyState(res.state);
-  } finally { busy = false; }
-  renderPanels();
-}
+const fail = (id) => truckAction("/api/fail", id, "Panne");
+const repair = (id) => truckAction("/api/repair", id, "Réparation");
 
-// ---------------- Comparaison ----------------
+// ======================= Resultats =======================
 async function compare() {
   $("btnCompare").disabled = true; $("cStatus").textContent = "Calcul en cours (quelques secondes)…";
   try {
-    const res = await api("/api/compare", {
-      seed: Number($("cSeed").value), n_days: Number($("cDays").value), fill_rate: $("cRate").value,
-      grouped: $("cGrouped").checked, failure: $("cFail").checked,
-    });
-    const cols = [
-      ["overflows", "Débordements", 0, "min"], ["overflow_hours", "Heures de débordement", 1, "min"],
-      ["km_total", "Km", 1, "min"], ["collections", "Collectes", 0, null], ["mean_fill", "Remplissage moyen (%)", 1, "max"],
-      ["wasted", "Trajets inutiles", 0, "min"], ["utility", "Utilité Σ U_c", 2, "max"], ["jain_km", "Jain (km)", 3, "max"],
-      ["iterations_mean", "Itérations moy.", 2, null],
-    ];
-    let html = "<tr><th>Scénario</th>" + cols.map(c => `<th>${c[1]}</th>`).join("") + "</tr>";
+    const res = await api("/api/compare", { seed: Number($("cSeed").value), n_days: Number($("cDays").value), fill_rate: $("cRate").value,
+      grouped: $("cGrouped").checked, failure: $("cFail").checked });
+    const cols = [["overflows", "Débordements", 0, "min"], ["overflow_hours", "Heures de débordement", 1, "min"], ["km_total", "Km", 1, "min"],
+      ["collections", "Collectes", 0, null], ["mean_fill", "Remplissage moyen (%)", 1, "max"], ["wasted", "Trajets inutiles", 0, "min"],
+      ["utility", "Utilité Σ U_c", 2, "max"], ["jain_km", "Jain (km)", 3, "max"], ["iterations_mean", "Itérations moy.", 2, null]];
+    let html = "<tr><th>Scénario</th>" + cols.map(c => `<th style="text-align:right">${c[1]}</th>`).join("") + "</tr>";
     for (const r of res.rows) {
       html += `<tr><td>${LABELS[r.scenario]}</td>` + cols.map(([k, , d, best]) => {
-        const vals = res.rows.map(x => x[k]);
-        let cls = "";
-        if (best) {
-          const b = best === "min" ? Math.min(...vals) : Math.max(...vals);
-          const wv = best === "min" ? Math.max(...vals) : Math.min(...vals);
-          if (r[k] === b && b !== wv) cls = "best"; else if (r[k] === wv && b !== wv) cls = "worst";
-        }
-        return `<td class="${cls}">${fmt(r[k], d)}</td>`;
+        const vals = res.rows.map(x => x[k]); let cls = "";
+        if (best) { const b = best === "min" ? Math.min(...vals) : Math.max(...vals), wv = best === "min" ? Math.max(...vals) : Math.min(...vals);
+          if (b !== wv) cls = r[k] === b ? "best" : r[k] === wv ? "worst" : ""; }
+        return `<td class="${cls}" style="text-align:right">${fmt(r[k], d)}</td>`;
       }).join("") + "</tr>";
     }
     $("cTable").innerHTML = html;
-    bars("cBarsOv", res.rows, "overflows", "#dc2626", 0);
-    bars("cBarsKm", res.rows, "km_total", "#2563eb", 0);
+    bars("cBarsOv", res.rows, "overflows", "#dc2626"); bars("cBarsKm", res.rows, "km_total", "#2563eb");
     $("cStatus").textContent = `Graine ${res.seed}, ${res.n_days} jour(s)` + (res.failure ? ", avec panne de T003" : "") + ".";
   } catch (e) { $("cStatus").textContent = "Erreur : " + e.message; }
   finally { $("btnCompare").disabled = false; }
 }
-function bars(id, rows, key, color, d) {
+function bars(id, rows, key, color) {
   const max = Math.max(1, ...rows.map(r => r[key]));
   $(id).innerHTML = rows.map(r => `<div class="hbar"><span>${LABELS[r.scenario].replace("Tournées fixes", "Fixes")}</span>
-    <div class="track"><div class="fill" style="width:${100 * r[key] / max}%;background:${color}"></div></div><span>${fmt(r[key], d)}</span></div>`).join("");
+    <div class="track"><div class="fill" style="width:${100 * r[key] / max}%;background:${color}"></div></div><span>${fmt(r[key], 0)}</span></div>`).join("");
 }
 
-// ---------------- Demarrage ----------------
+// ======================= Navigation =======================
+function show(view) {
+  currentView = view;
+  for (const a of document.querySelectorAll("nav a[data-view]")) a.classList.toggle("active", a.dataset.view === view);
+  for (const s of document.querySelectorAll(".view")) s.classList.toggle("active", s.id === "v-" + view);
+  if (view === "dashboard" || view === "carte") placeMap(view);
+  logDirty = true; renderPanels();
+  if (view === "resultats" && !$("cTable").innerHTML) compare();
+  window.scrollTo(0, 0);
+}
+for (const a of document.querySelectorAll("nav a[data-view]")) a.onclick = () => show(a.dataset.view);
+for (const m of document.querySelectorAll("[data-goto]")) m.onclick = () => show(m.dataset.goto);
+
 async function init() {
   const sc = await api("/api/scenarios");
   $("scenario").innerHTML = sc.map(s => `<option value="${s.id}">${LABELS[s.id] || s.label}</option>`).join("");
   $("scenario").value = "cbba";
   $("btnPlay").onclick = () => setPlaying(!playing);
-  $("btnStep").onclick = async () => {
-    setPlaying(false); await syncNow();
-    if (!busy) { await fetchSteps(1); clock = serverMinute(); }
+  $("btnStep").onclick = async () => { setPlaying(false); await syncNow(); if (!busy) { await fetchSteps(1); clock = serverMinute(); } };
+  $("btnReset").onclick = async () => { await reset(); show("dashboard"); };
+  // Barre de scenarios : relance avec le scenario choisi (meme graine).
+  for (const b of document.querySelectorAll("#scenbar button")) b.onclick = async () => {
+    $("scenario").value = b.dataset.sc; await reset();
   };
-  $("btnReset").onclick = reset;
-  for (const id of ["scenario", "rate", "grouped"]) $(id).onchange = reset;
-  $("seed").onchange = reset;
   $("btnCompare").onclick = compare;
-  $("tabSim").onclick = () => { $("simView").style.display = ""; $("compareView").style.display = "none"; $("tabSim").classList.add("active"); $("tabCmp").classList.remove("active"); };
-  $("tabCmp").onclick = () => { $("simView").style.display = "none"; $("compareView").style.display = "block"; $("tabCmp").classList.add("active"); $("tabSim").classList.remove("active"); };
-  document.addEventListener("keydown", (e) => { if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); setPlaying(!playing); } });
+  document.addEventListener("keydown", (e) => { if (e.code === "Space" && !["INPUT", "SELECT"].includes(e.target.tagName)) { e.preventDefault(); setPlaying(!playing); } });
+  placeMap("dashboard");
   await reset();
   requestAnimationFrame(frame);
 }

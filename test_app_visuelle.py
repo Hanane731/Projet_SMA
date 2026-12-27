@@ -80,3 +80,25 @@ def test_api_json_strict():
 def test_comparaison_sept_scenarios():
     res = compare_all(seed=1, n_days=1)
     assert [r["scenario"] for r in res["rows"]] == STRATEGY_ORDER
+
+
+def test_etat_pour_le_tableau_de_bord():
+    app = App()
+    out = app.reset({"scenario": "cbba", "seed": 1, "n_days": 1})
+    bins = out["static"]["bins"]
+    assert len(bins) == 20
+    assert all(b["waste_type"] for b in bins.values())
+    res = app.step({"n": 48})
+    m = res["state"]["metrics"]
+    assert m["epochs"] > 0 and m["messages_total"] > 0
+    assert m["decision_ms_last"] is not None
+    assert 0 <= m["bins_collected"] <= 20
+    b = res["state"]["bins"][0]
+    assert {"priority", "market", "collections"} <= set(b)
+
+
+def test_les_deux_pages_existent():
+    import os
+    from app_visuelle.server import STATIC
+    for page in ("index.html", "classique.html"):
+        assert os.path.exists(os.path.join(STATIC, page))

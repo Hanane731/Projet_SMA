@@ -237,3 +237,10 @@ Elle est décrite dans [`knowledge/KNOWLEDGE_BASE.md`](knowledge/KNOWLEDGE_BASE.
 | `game/` | théorie des jeux : utilité, optimum exact, Nash, PoA, coalitions, Shapley, Jain |
 | `experiments/` | mode expériences (patron Strategy) et figures |
 | `results/` | résultats CSV et figures de l'article |
+## 9.Application visuelle (démonstration)
+
+Tableau de bord qui montre la simulation en direct : carte, camions, bacs, consensus CBBA et pannes. Elle utilise le même simulateur que les expériences, en mémoire, sans broker MQTT.
+
+    python -m app_visuelle
+
+Puis ouvrir http://127.0.0.1:8050 dans le navigateur.

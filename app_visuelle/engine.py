@@ -22,6 +22,7 @@ Avec les memes parametres, les chiffres sont exactement ceux de
 import contextlib
 import io
 import math
+import time
 
 from game.metrics import jain_index
 from game.subsets import optimal_allocation_dp
@@ -94,7 +95,9 @@ class LiveSimulation(Simulator):
         inner = strategy.plan
 
         def measured_plan(world, minute, task_ids, truck_ids):
+            t0 = time.perf_counter()
             plan = inner(world, minute, task_ids, truck_ids)
+            decision_ms = (time.perf_counter() - t0) * 1000.0
             # world.instance ne tire aucun nombre au hasard : la mesure
             # ne change pas la suite de la simulation.
             inst = world.instance(minute, task_ids, truck_ids)
@@ -111,6 +114,12 @@ class LiveSimulation(Simulator):
                 "u_plan": u_plan,
                 "u_opt": u_opt,
                 "routes": {c: list(r) for c, r in plan.routes.items() if r},
+                "decision_ms": decision_ms,
+                # Messages echanges (CBBA seulement, echange en memoire).
+                "messages": (
+                    strategy.records[-1]["messages"]
+                    if getattr(strategy, "records", None) else None
+                ),
             }
             self.epoch_log.append(record)
             self._on_epoch(record)
@@ -271,6 +280,20 @@ class LiveSimulation(Simulator):
         x = (lon - d_lon) * 111.32 * math.cos(math.radians(d_lat))
         return round(x, 4), round(y, 4)
 
+    def _bin_static(self):
+        """Informations fixes des bacs, lues dans l'ontologie OWL."""
+        kb = self.world.kb
+        out = {}
+        for b in self.world.bins.values():
+            info = kb.get_bin_info(b.bin_id)
+            out[b.bin_id] = {
+                "district": b.district,
+                "waste_type": (info.get("waste_type") or "General").lower(),
+                "sensitive": bool(kb.is_in_sensitive_zone(b.bin_id)),
+                "capacity": b.capacity,
+            }
+        return out
+
     def static_info(self):
         districts = []
         from experiments.world import offset_position
@@ -294,6 +317,12 @@ class LiveSimulation(Simulator):
             "request_threshold": cfg.REQUEST_THRESHOLD,
             "grouped_threshold": cfg.GROUPED_THRESHOLD,
             "trucks": [{"id": c, "capacity": cap} for c, cap in cfg.TRUCKS],
+            "bins": self._bin_static(),
+            "max_iterations": cfg.CBBA_MAX_ITERATIONS,
+            "emergency_fill": cfg.EMERGENCY_FILL * 100.0,
+            "distance_cost": self.world.distance_cost,
+            "speed_kmh": cfg.SPEED_KMH,
+            "tmax_min": cfg.TMAX_MIN,
             "suggested_failure": {"truck": FAILURE[0], "minute": FAILURE[1]},
         }
 
@@ -316,6 +345,15 @@ class LiveSimulation(Simulator):
             "efficiency": (u_plan / u_opt) if u_opt > 1e-9 else None,
             "iterations_last": last_it,
             "jain_km": jain_index([t.km for t in working]) if working else None,
+            "messages_total": sum(
+                e["messages"] or 0 for e in self.epoch_log),
+            "decision_ms_last": (
+                self.epoch_log[-1]["decision_ms"] if self.epoch_log else None),
+            "decision_ms_mean": (
+                sum(e["decision_ms"] for e in self.epoch_log)
+                / len(self.epoch_log) if self.epoch_log else None),
+            "bins_collected": sum(
+                1 for b in self.world.bins.values() if b.collected_levels),
             "jain_volume": (
                 jain_index([t.collected_volume for t in working])
                 if working else None
@@ -336,6 +374,11 @@ class LiveSimulation(Simulator):
                 "overflowing": b.overflowing,
                 "overflows": b.overflow_count,
                 "reserved": self.reserved.get(b.bin_id),
+                "priority": round(self.world.priority(
+                    b.bin_id, self.world.day_name(minute)), 2),
+                "market": self.world.market_active(
+                    b.bin_id, self.world.day_name(minute)),
+                "collections": len(b.collected_levels),
             })
         trucks = []
         for c, t in self.trucks.items():
@@ -373,7 +416,8 @@ class LiveSimulation(Simulator):
             "last_epoch": last_epoch and {
                 k: last_epoch[k] for k in
                 ("minute", "n_bins", "n_trucks", "iterations",
-                 "converged", "u_plan", "u_opt")
+                 "converged", "u_plan", "u_opt", "routes",
+                 "decision_ms", "messages")
             },
             "events": [e for e in self.events if e["id"] > since_event],
         }

@@ -11,6 +11,8 @@ API JSON utilisee par la page (static/index.html) :
     POST /api/fail     {truck}
     POST /api/repair   {truck}
     POST /api/compare  {seed, n_days, fill_rate, grouped, failure}
+
+Pages : /  (tableau de bord)   /classique  (premiere interface)
 """
 
 import argparse
@@ -76,6 +78,9 @@ class App:
 
 
 APP = None
+# Les comparaisons sont deterministes : on garde les resultats.
+COMPARE_CACHE = {}
+COMPARE_LOCK = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -94,8 +99,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path in ("/", "/index.html"):
-            with open(os.path.join(STATIC, "index.html"), "rb") as f:
+        pages = {"/": "index.html", "/index.html": "index.html",
+                 # Ancienne interface, toujours disponible.
+                 "/classique": "classique.html"}
+        if path in pages:
+            with open(os.path.join(STATIC, pages[path]), "rb") as f:
                 return self._send(200, f.read(), "text/html; charset=utf-8")
         if path == "/api/scenarios":
             return self._send(200, SCENARIOS)
@@ -125,13 +133,15 @@ class Handler(BaseHTTPRequestHandler):
                     APP.sim.repair_truck(p["truck"])
                     return self._send(200, {"state": APP.sim.state(int(p.get("since", 0)))})
             if path == "/api/compare":
-                return self._send(200, compare_all(
-                    seed=int(p.get("seed", 1)),
-                    n_days=int(p.get("n_days", 1)),
-                    fill_rate=p.get("fill_rate", "mqtt"),
-                    grouped=bool(p.get("grouped", True)),
-                    with_failure=bool(p.get("failure", False)),
-                ))
+                key = (int(p.get("seed", 1)), int(p.get("n_days", 1)),
+                       p.get("fill_rate", "mqtt"), bool(p.get("grouped", True)),
+                       bool(p.get("failure", False)))
+                with COMPARE_LOCK:
+                    if key not in COMPARE_CACHE:
+                        COMPARE_CACHE[key] = compare_all(
+                            seed=key[0], n_days=key[1], fill_rate=key[2],
+                            grouped=key[3], with_failure=key[4])
+                    return self._send(200, COMPARE_CACHE[key])
         except (KeyError, ValueError) as exc:
             return self._send(400, {"error": str(exc)})
         return self._send(404, {"error": "introuvable"})
