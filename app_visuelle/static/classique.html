@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>SMA – Collecte des déchets : simulation visuelle</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --ink: #1f2933; --muted: #6b7785;
+    --line: #e3e6ea; --accent: #2563eb; --danger: #dc2626; --ok: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+         background: var(--bg); color: var(--ink); font-size: 14px; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px;
+           background: #1e293b; color: #fff; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header .sub { color: #cbd5e1; font-size: 12px; }
+  .tabs { margin-left: auto; display: flex; gap: 4px; }
+  .tabs button { background: transparent; color: #cbd5e1; border: 1px solid #475569; }
+  .tabs button.active { background: #fff; color: #1e293b; border-color: #fff; }
+  button, select, input { font: inherit; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 6px;
+           padding: 6px 12px; cursor: pointer; color: var(--ink); }
+  button:hover { border-color: #94a3b8; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.danger { color: var(--danger); border-color: #fca5a5; }
+  button.danger:hover { background: #fef2f2; }
+  button.okb { color: var(--ok); border-color: #86efac; }
+  select, input[type=number] { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: #fff; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 18px;
+         background: var(--panel); border-bottom: 1px solid var(--line); }
+  .bar label { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .bar .sep { width: 1px; height: 26px; background: var(--line); }
+  .clock { font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 600; min-width: 210px; }
+  .clock small { color: var(--muted); font-weight: 400; font-size: 12px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; padding: 14px 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+             margin: 0 0 10px; font-weight: 600; }
+  #mapWrap { position: relative; }
+  #map { width: 100%; height: max(560px, calc(100vh - 260px)); display: block; border-radius: 8px; background: #eef2ef; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .kpi .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 11.5px; color: var(--muted); }
+  .kpi .s { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .kpi.alert .v { color: var(--danger); }
+  .truck { display: grid; grid-template-columns: 54px 1fr auto; gap: 8px; align-items: center;
+           padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .truck:last-child { border-bottom: 0; }
+  .truck .tag { font-weight: 650; color: #fff; border-radius: 5px; text-align: center; padding: 3px 0; font-size: 13px; }
+  .truck .info { font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .truck .info b { color: var(--ink); font-weight: 600; }
+  .gauge { height: 6px; background: #edf0f3; border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .gauge > div { height: 100%; background: #64748b; }
+  #events { max-height: 230px; overflow-y: auto; font-size: 12.5px; }
+  #events div { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  #events .t { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  #events .overflow { color: var(--danger); }
+  #events .failure { color: var(--danger); font-weight: 700; }
+  #events .repair { color: var(--ok); font-weight: 600; }
+  #events .wasted { color: #b45309; }
+  #events .plan { color: #1d4ed8; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0 18px 18px; }
+  canvas.chart { width: 100%; height: 150px; display: block; }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  #compareView { display: none; padding: 14px 18px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td.best { color: var(--ok); font-weight: 700; }
+  td.worst { color: var(--danger); }
+  .hbar { display: grid; grid-template-columns: 170px 1fr 70px; gap: 8px; align-items: center; margin: 4px 0; font-size: 12.5px; }
+  .hbar .track { background: #eef1f4; border-radius: 4px; height: 14px; overflow: hidden; }
+  .hbar .fill { height: 100%; border-radius: 4px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } .charts, .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Collecte intelligente des déchets – simulation multi-agents</h1>
+    <div class="sub">20 bacs connectés · 4 quartiers · 4 camions · même simulateur que les expériences de l'article</div>
+  </div>
+  <div class="tabs">
+    <button id="tabSim" class="active">Simulation</button>
+    <button id="tabCmp">Comparer les scénarios</button>
+  </div>
+</header>
+
+<div id="simView">
+  <div class="bar">
+    <label>Scénario <select id="scenario"></select></label>
+    <label>Graine <input id="seed" type="number" value="1" min="1" max="999" style="width:64px"></label>
+    <label>Remplissage
+      <select id="rate"><option value="mqtt">rapide (7,5 %/h, comme MQTT)</option><option value="lent">lent (3,5 %/h)</option></select>
+    </label>
+    <label><input id="grouped" type="checkbox" checked> Collecte groupée (≥ 60 %)</label>
+    <button id="btnReset">↻ Recommencer</button>
+    <span class="sep"></span>
+    <button id="btnPlay" class="primary" style="min-width:96px">▶ Lecture</button>
+    <button id="btnStep" title="Avancer de 10 minutes">+10 min</button>
+    <label>Vitesse
+      <select id="speed">
+        <option value="2">très lente (2 min/s)</option>
+        <option value="5">lente (5 min/s)</option>
+        <option value="10" selected>normale (10 min/s)</option>
+        <option value="30">×3 (30 min/s)</option>
+        <option value="60">×6 (1 h/s)</option>
+        <option value="180">×18 (3 h/s)</option>
+        <option value="600">×60 (10 h/s)</option>
+      </select>
+    </label>
+    <span class="sep"></span>
+    <div class="clock" id="clock">Lundi 00:00 <small>jour 1/7</small></div>
+  </div>
+
+  <main>
+    <div class="card" id="mapWrap">
+      <canvas id="map"></canvas>
+      <div class="legend">
+        <span><i style="background:#16a34a"></i>&lt; 60 %</span>
+        <span><i style="background:#eab308"></i>60–80 % (collecte groupée)</span>
+        <span><i style="background:#f97316"></i>≥ 80 % : demande de collecte</span>
+        <span><i style="background:#dc2626"></i>100 % : débordement</span>
+        <span>▭ quartier ouvert à la collecte (horaire de l'ontologie) en vert</span>
+        <span>Les quartiers sont agrandis ×3 pour voir les bacs.</span>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h2>Indicateurs (depuis le début)</h2>
+        <div class="kpis">
+          <div class="kpi" id="kOverflow"><div class="v">0</div><div class="l">débordements</div><div class="s"></div></div>
+          <div class="kpi" id="kKm"><div class="v">0</div><div class="l">km parcourus</div><div class="s"></div></div>
+          <div class="kpi" id="kCollect"><div class="v">0</div><div class="l">collectes</div><div class="s"></div></div>
+          <div class="kpi" id="kWasted"><div class="v">0</div><div class="l">trajets inutiles</div><div class="s"></div></div>
+          <div class="kpi" id="kIter"><div class="v">–</div><div class="l">itérations CBBA / meilleure réponse</div><div class="s"></div></div>
+          <div class="kpi" id="kPoa"><div class="v">–</div><div class="l">PoA = U<sub>opt</sub> / U<sub>plan</sub></div><div class="s"></div></div>
+          <div class="kpi" id="kJain"><div class="v">–</div><div class="l">équité de Jain (km)</div><div class="s"></div></div>
+          <div class="kpi" id="kUtil"><div class="v">–</div><div class="l">utilité totale Σ U<sub>c</sub></div><div class="s"></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Camions <span style="text-transform:none;font-weight:400">– cliquez « Panne » pendant la tournée</span></h2>
+        <div id="trucks"></div>
+      </div>
+      <div class="card">
+        <h2>Journal des agents</h2>
+        <div id="events"></div>
+      </div>
+    </div>
+  </main>
+  <div class="charts">
+    <div class="card"><h2>Km cumulés</h2><canvas class="chart" id="chartKm"></canvas></div>
+    <div class="card"><h2>Débordements cumulés</h2><canvas class="chart" id="chartOv"></canvas></div>
+  </div>
+</div>
+
+<div id="compareView">
+  <div class="card">
+    <h2>Les 7 scénarios sur la même ville (même graine, même remplissage)</h2>
+    <div class="bar" style="padding:0 0 12px;border:0">
+      <label>Graine <input id="cSeed" type="number" value="1" min="1" max="999" style="width:64px"></label>
+      <label>Durée <select id="cDays"><option value="1">1 jour</option><option value="7" selected>7 jours</option></select></label>
+      <label>Remplissage <select id="cRate"><option value="mqtt">rapide (7,5 %/h)</option><option value="lent">lent (3,5 %/h)</option></select></label>
+      <label><input id="cGrouped" type="checkbox" checked> Collecte groupée</label>
+      <label><input id="cFail" type="checkbox"> Panne de T003 mardi 18h10</label>
+      <button id="btnCompare" class="primary">Lancer la comparaison</button>
+      <span id="cStatus" class="note"></span>
+    </div>
+    <table id="cTable"></table>
+    <div class="grid2">
+      <div><h2>Débordements</h2><div id="cBarsOv"></div></div>
+      <div><h2>Km parcourus</h2><div id="cBarsKm"></div></div>
+    </div>
+    <p class="note">Vert : meilleure valeur de la colonne ; rouge : la pire. Les tournées fixes ne regardent pas les capteurs :
+      elles roulent peu mais laissent déborder les bacs. Les égoïstes visent les mêmes bacs (trajets inutiles).
+      Comparez CBBA (sans planificateur central) à l'optimum centralisé.</p>
+  </div>
+</div>
+
+<script>
+"use strict";
+const LABELS = {
+  selfish: "(1) Agents égoïstes", nash: "(2) Équilibre de Nash", cbba: "(3) Consensus CBBA",
+  optimum: "(4) Optimum centralisé", fixed1: "Tournées fixes 1×/jour",
+  fixed2: "Tournées fixes 2×/jour", fixed3: "Tournées fixes 3×/jour",
+};
+const TRUCK_COLORS = { T001: "#2563eb", T002: "#7c3aed", T003: "#0891b2", T004: "#be185d" };
+const $ = (id) => document.getElementById(id);
+
+let STATIC = null, STATE = null;
+let playing = false, busy = false, clock = 0, lastFrame = 0, sinceEvent = 0;
+let tracks = {};          // camion -> [[minute, x, y], ...]
+let states = [];          // etats recus, en attente d'affichage
+let pendingEvents = [];
+let history = [];         // [minute, km, overflows]
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+// ---------------- Carte ----------------
+// Projection : les quartiers (bacs a 400 m du centre) sont agrandis.
+const BUBBLE_IN = 0.5, BUBBLE_OUT = 2.5, ZOOM = 3;
+function warp(p) {
+  if (!STATIC) return p;
+  for (const d of STATIC.districts) {
+    const dx = p[0] - d.xy[0], dy = p[1] - d.xy[1];
+    const r = Math.hypot(dx, dy);
+    if (r < BUBBLE_OUT) {
+      let rr;
+      if (r <= BUBBLE_IN) rr = ZOOM * r;
+      else rr = ZOOM * BUBBLE_IN + (r - BUBBLE_IN) * (BUBBLE_OUT - ZOOM * BUBBLE_IN) / (BUBBLE_OUT - BUBBLE_IN);
+      const k = r > 1e-9 ? rr / r : 0;
+      return [d.xy[0] + dx * k, d.xy[1] + dy * k];
+    }
+  }
+  return p;
+}
+
+const map = $("map"), ctx = map.getContext("2d");
+let view = { s: 1, ox: 0, oy: 0 };
+function resizeCanvas(c) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [w, h];
+}
+function computeView(w, h) {
+  const pts = [STATIC.depot];
+  for (const d of STATIC.districts) {
+    pts.push([d.xy[0] - BUBBLE_OUT, d.xy[1] - BUBBLE_OUT], [d.xy[0] + BUBBLE_OUT, d.xy[1] + BUBBLE_OUT]);
+  }
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const pad = 30;
+  const s = Math.min((w - 2 * pad) / (maxX - minX), (h - 2 * pad) / (maxY - minY));
+  view = { s, ox: (w - s * (maxX - minX)) / 2 - s * minX, oy: (h - s * (maxY - minY)) / 2 + s * maxY };
+}
+const px = (p) => { const q = warp(p); return [view.ox + view.s * q[0], view.oy - view.s * q[1]]; };
+
+function fillColor(f) {
+  if (f >= 100) return "#dc2626";
+  if (f >= 80) return "#f97316";
+  if (f >= 60) return "#eab308";
+  return "#16a34a";
+}
+function hhmm(m) { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(Math.floor(m % 60)).padStart(2, "0"); }
+
+function truckPosAt(id, t, fallback) {
+  const tr = tracks[id];
+  if (!tr || !tr.length || t < tr[0][0] - 1) return fallback;
+  if (t >= tr[tr.length - 1][0]) return [tr[tr.length - 1][1], tr[tr.length - 1][2]];
+  let lo = 0, hi = tr.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (tr[mid][0] <= t) lo = mid; else hi = mid; }
+  const a = tr[lo], b = tr[hi];
+  if (t <= a[0]) return [a[1], a[2]];
+  const u = (t - a[0]) / Math.max(1e-9, b[0] - a[0]);
+  return [a[1] + u * (b[1] - a[1]), a[2] + u * (b[2] - a[2])];
+}
+
+function drawMap() {
+  if (!STATIC || !STATE) return;
+  const [w, h] = resizeCanvas(map);
+  if (w < 120 || h < 120) return;   // onglet cache ou fenetre minuscule
+  computeView(w, h);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#eef2ef"; ctx.fillRect(0, 0, w, h);
+  const depot = px(STATIC.depot);
+  const open = new Set(STATE.open_districts);
+
+  // Routes principales depot -> quartiers
+  ctx.strokeStyle = "#d4d9d3"; ctx.lineWidth = 7; ctx.lineCap = "round";
+  for (const d of STATIC.districts) { const c = px(d.xy); ctx.beginPath(); ctx.moveTo(...depot); ctx.lineTo(...c); ctx.stroke(); }
+
+  // Quartiers
+  for (const d of STATIC.districts) {
+    const c = px(d.xy), r = view.s * ZOOM * 0.75;
+    ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 2 * Math.PI);
+    ctx.fillStyle = open.has(d.id) ? "rgba(22,163,74,0.10)" : "rgba(100,116,139,0.07)"; ctx.fill();
+    ctx.lineWidth = open.has(d.id) ? 2.5 : 1; ctx.strokeStyle = open.has(d.id) ? "#16a34a" : "#b6bec8";
+    ctx.setLineDash(open.has(d.id) ? [] : [5, 4]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#334155"; ctx.font = "600 13px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(d.id, c[0], c[1] - r - 20);
+    ctx.font = "11px Segoe UI, sans-serif"; ctx.fillStyle = open.has(d.id) ? "#15803d" : "#64748b";
+    ctx.fillText((open.has(d.id) ? "ouvert " : "fermé · horaire ") + hhmm(d.open) + "–" + hhmm(d.close), c[0], c[1] - r - 6);
+  }
+
+  // Depot
+  ctx.fillStyle = "#1e293b"; ctx.fillRect(depot[0] - 22, depot[1] - 12, 44, 24);
+  ctx.fillStyle = "#fff"; ctx.font = "600 10px Segoe UI, sans-serif"; ctx.textAlign = "center"; ctx.fillText("DÉPÔT", depot[0], depot[1] + 3.5);
+
+  // Tournees prevues (pointilles)
+  const now = clock;
+  const truckPx = {};
+  for (const t of STATE.trucks) {
+    const pos = truckPosAt(t.id, now, t.xy);
+    truckPx[t.id] = px(pos);
+  }
+  // Camions au meme endroit (au depot) : on les ecarte pour les voir.
+  const groups = {};
+  for (const t of STATE.trucks) {
+    const k = truckPx[t.id].map(v => Math.round(v / 8)).join(",");
+    (groups[k] = groups[k] || []).push(t.id);
+  }
+  for (const ids of Object.values(groups)) {
+    if (ids.length < 2) continue;
+    ids.forEach((id, i) => {
+      const p = truckPx[id];
+      truckPx[id] = [p[0] + (i - (ids.length - 1) / 2) * 44, p[1] + 30];
+    });
+  }
+  for (const t of STATE.trucks) {
+    if (t.failed || !t.route_xy.length) continue;
+    ctx.strokeStyle = TRUCK_COLORS[t.id]; ctx.globalAlpha = 0.55; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.moveTo(...truckPx[t.id]);
+    for (const p of t.route_xy) ctx.lineTo(...px(p));
+    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+
+  // Bacs
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+  for (const b of STATE.bins) {
+    const c = px(b.xy), r = 13;
+    if (b.overflowing) {
+      ctx.beginPath(); ctx.arc(c[0], c[1], r + 5 + 4 * pulse, 0, 2 * Math.PI);
+      ctx.fillStyle = "rgba(220,38,38,0.22)"; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 2 * Math.PI); ctx.fillStyle = "#fff"; ctx.fill();
+    // remplissage en "camembert"
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]);
+    ctx.arc(c[0], c[1], r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.min(1, b.fill / 100));
+    ctx.closePath(); ctx.fillStyle = fillColor(b.fill); ctx.fill();
+    ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 2 * Math.PI);
+    ctx.lineWidth = b.reserved ? 3 : 1.2; ctx.strokeStyle = b.reserved ? TRUCK_COLORS[b.reserved] : "#64748b"; ctx.stroke();
+    ctx.fillStyle = "#1f2933"; ctx.font = "600 10.5px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(Math.round(b.fill) + "%", c[0], c[1] + r + 12);
+    ctx.fillStyle = "#64748b"; ctx.font = "9.5px Segoe UI, sans-serif";
+    ctx.fillText(b.id, c[0], c[1] - r - 4);
+  }
+
+  // Camions
+  for (const t of STATE.trucks) {
+    const [x, y] = truckPx[t.id];
+    const col = t.failed ? "#94a3b8" : TRUCK_COLORS[t.id];
+    ctx.save(); ctx.translate(x, y);
+    ctx.shadowColor = "rgba(0,0,0,0.25)"; ctx.shadowBlur = 4;
+    ctx.fillStyle = col; roundRect(ctx, -20, -11, 40, 22, 5); ctx.fill();
+    ctx.shadowBlur = 0;
+    // jauge de chargement
+    ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.fillRect(-16, 6, 32, 3);
+    ctx.fillStyle = "#fff"; ctx.fillRect(-16, 6, 32 * Math.min(1, t.load / t.capacity), 3);
+    ctx.fillStyle = "#fff"; ctx.font = "700 10.5px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(t.id, 0, 3);
+    if (t.failed) {
+      ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-14, -14); ctx.lineTo(14, 14); ctx.moveTo(14, -14); ctx.lineTo(-14, 14); ctx.stroke();
+      ctx.fillStyle = "#dc2626"; ctx.font = "700 11px Segoe UI, sans-serif"; ctx.fillText("PANNE", 0, -17);
+    }
+    ctx.restore();
+  }
+
+  // Echelle
+  ctx.fillStyle = "#64748b"; ctx.font = "11px Segoe UI, sans-serif"; ctx.textAlign = "left";
+  const L = view.s * 2; ctx.fillRect(16, h - 18, L, 2); ctx.fillText("2 km (hors quartiers)", 16 + L + 6, h - 14);
+}
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+
+// ---------------- Panneaux ----------------
+const fmt = (v, d = 0) => v === null || v === undefined ? "–" : Number(v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+function setKpi(id, v, s, alert) {
+  const el = $(id); el.querySelector(".v").textContent = v; el.querySelector(".s").textContent = s || "";
+  el.classList.toggle("alert", !!alert);
+}
+function renderPanels() {
+  const m = STATE.metrics;
+  $("clock").innerHTML = `${STATE.day_name} ${hhmm(clock)} <small>jour ${Math.min(STATIC.n_days, Math.floor(clock / 1440) + 1)}/${STATIC.n_days}${STATE.finished ? " · terminé" : ""}</small>`;
+  setKpi("kOverflow", fmt(m.overflows), fmt(m.overflow_hours, 1) + " h de bacs pleins", m.overflows > 0);
+  setKpi("kKm", fmt(m.km_total, 1), fmt(m.km_per_collection, 2) + " km par collecte");
+  setKpi("kCollect", fmt(m.collections), "remplissage moyen " + fmt(m.mean_fill_at_collection, 0) + " %");
+  setKpi("kWasted", fmt(m.wasted_visits), m.wasted_visits ? "bac déjà vidé à l'arrivée" : "aucun conflit", m.wasted_visits > 0);
+  const sc = STATIC.scenario;
+  if (sc === "cbba" || sc === "nash") {
+    setKpi("kIter", m.iterations_last === null ? "–" : fmt(m.iterations_last),
+      `moy. ${fmt(m.iterations_mean, 2)} · max ${fmt(m.iterations_max)} · ${fmt(m.epochs)} époques` + (m.not_converged ? ` · ${m.not_converged} non conv.` : ""));
+  } else if (sc.startsWith("fixed")) {
+    setKpi("kIter", "–", "pas de négociation (horaire fixe)");
+  } else {
+    setKpi("kIter", "0", `${fmt(m.epochs)} époques, décision sans échange`);
+  }
+  if (sc.startsWith("fixed")) setKpi("kPoa", "–", "pas d'époque de décision");
+  else if (m.poa_inf) setKpi("kPoa", "∞", "utilité réalisée ≤ 0 (conflits)", true);
+  else setKpi("kPoa", m.poa === null ? "–" : fmt(m.poa, 3),
+    m.efficiency === null ? "" : "efficacité " + fmt(100 * m.efficiency, 1) + " % de l'optimum", m.poa > 1.05);
+  setKpi("kJain", m.jain_km === null ? "–" : fmt(m.jain_km, 3), "volume : " + fmt(m.jain_volume, 3) + " (1 = parfait)");
+  setKpi("kUtil", fmt(m.utility_total, 2), "Σ w·f − c·km, c = 0,04");
+
+  const box = $("trucks"); box.innerHTML = "";
+  for (const t of STATE.trucks) {
+    const status = t.failed ? "<b style='color:#dc2626'>en panne</b>" : t.idle ? "au dépôt, libre" :
+      (t.route.length ? "tournée : " + t.route.map(s => s === "DEPOT" ? "dépôt" : s).join(" → ") : "en route");
+    const div = document.createElement("div"); div.className = "truck";
+    div.innerHTML = `<div class="tag" style="background:${t.failed ? "#94a3b8" : TRUCK_COLORS[t.id]}">${t.id}</div>
+      <div class="info"><b>${fmt(t.km, 1)} km</b> · ${fmt(t.volume / 1000, 1)} m³ collectés · ${t.tours} tournées<br>${status}
+        <div class="gauge" title="chargement"><div style="width:${100 * t.load / t.capacity}%"></div></div>
+        <span>${fmt(t.load)} / ${fmt(t.capacity)} L</span></div>
+      <div></div>`;
+    const btn = document.createElement("button");
+    const sch = scheduled[t.id];
+    if (sch && sch.minute > clock + 0.01) {
+      btn.textContent = sch.label + " à " + hhmm(sch.minute); btn.disabled = true;
+    } else if (t.failed) { btn.textContent = "Réparer"; btn.className = "okb"; btn.onclick = () => repair(t.id); }
+    else { btn.textContent = "Panne"; btn.className = "danger"; btn.onclick = () => fail(t.id); }
+    div.lastElementChild.appendChild(btn);
+    box.appendChild(div);
+  }
+}
+function pushEvents(evts) {
+  for (const e of evts) {
+    if (e.id <= sinceEvent) continue;          // deja recu
+    pendingEvents.push(e); sinceEvent = e.id;
+  }
+  pendingEvents.sort((a, b) => a.minute - b.minute || a.id - b.id);
+}
+function flushEvents() {
+  const box = $("events");
+  let changed = false;
+  while (pendingEvents.length && pendingEvents[0].minute <= clock + 0.01) {
+    const e = pendingEvents.shift();
+    const d = document.createElement("div");
+    d.innerHTML = `<span class="t">${["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"][Math.floor(e.minute / 1440) % 7]} ${hhmm(e.minute)}</span><span class="${e.kind}"></span>`;
+    d.lastElementChild.textContent = e.text;
+    box.prepend(d); changed = true;
+  }
+  if (changed) while (box.children.length > 150) box.lastElementChild.remove();
+}
+
+// ---------------- Graphiques ----------------
+function drawChart(canvas, idx, color, unit) {
+  const [w, h] = resizeCanvas(canvas); const g = canvas.getContext("2d");
+  if (w < 80 || h < 60) return;
+  g.clearRect(0, 0, w, h);
+  const data = history.filter(p => p[0] <= clock + 0.01);
+  const maxX = STATIC.n_days * 1440;
+  const maxY = Math.max(3, Math.ceil(Math.max(0, ...data.map(p => p[idx])) * 1.1 / 3) * 3);
+  const L = 44, B = 20, T = 8, R = 10;
+  g.strokeStyle = "#e3e6ea"; g.lineWidth = 1; g.fillStyle = "#6b7785"; g.font = "10.5px Segoe UI, sans-serif";
+  for (let k = 0; k <= 3; k++) {
+    const y = T + (h - T - B) * (1 - k / 3);
+    g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke();
+    g.textAlign = "right"; g.fillText(fmt(maxY * k / 3), L - 6, y + 3);
+  }
+  g.textAlign = "center";
+  for (let d = 0; d <= STATIC.n_days; d++) {
+    const x = L + (w - L - R) * d * 1440 / maxX;
+    if (d < STATIC.n_days) g.fillText(["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"][d % 7], x + (w - L - R) / STATIC.n_days / 2, h - 5);
+    g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
+  }
+  if (data.length < 2) return;
+  g.strokeStyle = color; g.lineWidth = 2; g.beginPath();
+  data.forEach((p, i) => { const x = L + (w - L - R) * p[0] / maxX, y = T + (h - T - B) * (1 - p[idx] / maxY); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.stroke();
+  const last = data[data.length - 1];
+  g.fillStyle = color; g.textAlign = "left"; g.font = "600 11px Segoe UI, sans-serif";
+  g.fillText(fmt(last[idx], idx === 1 ? 0 : 0) + unit, Math.min(w - 60, L + (w - L - R) * last[0] / maxX + 4), T + 12);
+}
+
+// ---------------- Boucle ----------------
+function applyState(st) {
+  states.push(st);
+  history.push([st.minute, st.metrics.km_total, st.metrics.overflows]);
+  pushEvents(st.events);
+}
+function currentState() {
+  while (states.length > 1 && states[1].minute <= clock + 0.01) states.shift();
+  return states[0];
+}
+async function fetchSteps(n) {
+  busy = true;
+  try {
+    const res = await api("/api/step", { n, since: sinceEvent });
+    for (const [id, pts] of Object.entries(res.tracks)) {
+      tracks[id] = (tracks[id] || []).concat(pts);
+      const cut = tracks[id].findIndex(p => p[0] >= clock - 30);
+      if (cut > 0) tracks[id] = tracks[id].slice(cut);
+    }
+    applyState(res.state);
+  } finally { busy = false; }
+}
+function serverMinute() { return states.length ? states[states.length - 1].minute : 0; }
+
+function frame(ts) {
+  const dt = lastFrame ? Math.min(0.1, (ts - lastFrame) / 1000) : 0; lastFrame = ts;
+  const speed = Number($("speed").value);
+  if (playing) {
+    const target = clock + dt * speed;
+    clock = Math.min(target, serverMinute());
+    const last = states[states.length - 1];
+    // Le serveur garde au plus ~1 pas d'avance : une panne demandee
+    // arrive donc au prochain pas de 10 min, sans saut de l'horloge.
+    if (!busy && !last.finished && serverMinute() - clock < Math.max(STATIC.step_min / 2, speed * 0.35)) {
+      fetchSteps(Math.max(1, Math.min(144, Math.ceil(speed * 0.25 / STATIC.step_min)))).catch(console.error);
+    }
+    if (last.finished && clock >= serverMinute()) { setPlaying(false); }
+  }
+  STATE = currentState() || STATE;
+  flushEvents();
+  drawMap();
+  renderPanelsThrottled(ts);
+  requestAnimationFrame(frame);
+}
+let lastPanel = 0;
+function renderPanelsThrottled(ts) {
+  if (ts - lastPanel < 150) return; lastPanel = ts;
+  renderPanels();
+  drawChart($("chartKm"), 1, "#2563eb", " km");
+  drawChart($("chartOv"), 2, "#dc2626", "");
+}
+
+function setPlaying(p) {
+  playing = p; $("btnPlay").textContent = p ? "❚❚ Pause" : "▶ Lecture";
+}
+async function reset() {
+  setPlaying(false);
+  const res = await api("/api/reset", {
+    scenario: $("scenario").value, seed: Number($("seed").value),
+    fill_rate: $("rate").value, grouped: $("grouped").checked, n_days: 7,
+  });
+  STATIC = res.static; tracks = {}; scheduled = {}; states = []; pendingEvents = []; history = []; sinceEvent = 0; clock = 0;
+  $("events").innerHTML = "";
+  applyState(res.state); STATE = res.state;
+  renderPanels();
+}
+async function syncNow() {
+  // Aligne l'horloge affichee sur le serveur avant une panne/reparation.
+  while (busy) await new Promise(r => setTimeout(r, 20));
+  clock = serverMinute(); STATE = currentState();
+}
+// Panne / reparation : appliquees au prochain pas de simulation
+// (comme dans experiments/simulator.py, ou la panne tombe sur un pas).
+let scheduled = {};
+async function fail(id) {
+  while (busy) await new Promise(r => setTimeout(r, 20));
+  busy = true;
+  try {
+    const res = await api("/api/fail", { truck: id, since: sinceEvent });
+    scheduled[id] = { minute: res.state.minute, label: "Panne" }; applyState(res.state);
+  } finally { busy = false; }
+  renderPanels();
+}
+async function repair(id) {
+  while (busy) await new Promise(r => setTimeout(r, 20));
+  busy = true;
+  try {
+    const res = await api("/api/repair", { truck: id, since: sinceEvent });
+    scheduled[id] = { minute: res.state.minute, label: "Réparation" }; applyState(res.state);
+  } finally { busy = false; }
+  renderPanels();
+}
+
+// ---------------- Comparaison ----------------
+async function compare() {
+  $("btnCompare").disabled = true; $("cStatus").textContent = "Calcul en cours (quelques secondes)…";
+  try {
+    const res = await api("/api/compare", {
+      seed: Number($("cSeed").value), n_days: Number($("cDays").value), fill_rate: $("cRate").value,
+      grouped: $("cGrouped").checked, failure: $("cFail").checked,
+    });
+    const cols = [
+      ["overflows", "Débordements", 0, "min"], ["overflow_hours", "Heures de débordement", 1, "min"],
+      ["km_total", "Km", 1, "min"], ["collections", "Collectes", 0, null], ["mean_fill", "Remplissage moyen (%)", 1, "max"],
+      ["wasted", "Trajets inutiles", 0, "min"], ["utility", "Utilité Σ U_c", 2, "max"], ["jain_km", "Jain (km)", 3, "max"],
+      ["iterations_mean", "Itérations moy.", 2, null],
+    ];
+    let html = "<tr><th>Scénario</th>" + cols.map(c => `<th>${c[1]}</th>`).join("") + "</tr>";
+    for (const r of res.rows) {
+      html += `<tr><td>${LABELS[r.scenario]}</td>` + cols.map(([k, , d, best]) => {
+        const vals = res.rows.map(x => x[k]);
+        let cls = "";
+        if (best) {
+          const b = best === "min" ? Math.min(...vals) : Math.max(...vals);
+          const wv = best === "min" ? Math.max(...vals) : Math.min(...vals);
+          if (r[k] === b && b !== wv) cls = "best"; else if (r[k] === wv && b !== wv) cls = "worst";
+        }
+        return `<td class="${cls}">${fmt(r[k], d)}</td>`;
+      }).join("") + "</tr>";
+    }
+    $("cTable").innerHTML = html;
+    bars("cBarsOv", res.rows, "overflows", "#dc2626", 0);
+    bars("cBarsKm", res.rows, "km_total", "#2563eb", 0);
+    $("cStatus").textContent = `Graine ${res.seed}, ${res.n_days} jour(s)` + (res.failure ? ", avec panne de T003" : "") + ".";
+  } catch (e) { $("cStatus").textContent = "Erreur : " + e.message; }
+  finally { $("btnCompare").disabled = false; }
+}
+function bars(id, rows, key, color, d) {
+  const max = Math.max(1, ...rows.map(r => r[key]));
+  $(id).innerHTML = rows.map(r => `<div class="hbar"><span>${LABELS[r.scenario].replace("Tournées fixes", "Fixes")}</span>
+    <div class="track"><div class="fill" style="width:${100 * r[key] / max}%;background:${color}"></div></div><span>${fmt(r[key], d)}</span></div>`).join("");
+}
+
+// ---------------- Demarrage ----------------
+async function init() {
+  const sc = await api("/api/scenarios");
+  $("scenario").innerHTML = sc.map(s => `<option value="${s.id}">${LABELS[s.id] || s.label}</option>`).join("");
+  $("scenario").value = "cbba";
+  $("btnPlay").onclick = () => setPlaying(!playing);
+  $("btnStep").onclick = async () => {
+    setPlaying(false); await syncNow();
+    if (!busy) { await fetchSteps(1); clock = serverMinute(); }
+  };
+  $("btnReset").onclick = reset;
+  for (const id of ["scenario", "rate", "grouped"]) $(id).onchange = reset;
+  $("seed").onchange = reset;
+  $("btnCompare").onclick = compare;
+  $("tabSim").onclick = () => { $("simView").style.display = ""; $("compareView").style.display = "none"; $("tabSim").classList.add("active"); $("tabCmp").classList.remove("active"); };
+  $("tabCmp").onclick = () => { $("simView").style.display = "none"; $("compareView").style.display = "block"; $("tabCmp").classList.add("active"); $("tabSim").classList.remove("active"); };
+  document.addEventListener("keydown", (e) => { if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); setPlaying(!playing); } });
+  await reset();
+  requestAnimationFrame(frame);
+}
+init();
+</script>
+</body>
+</html>
