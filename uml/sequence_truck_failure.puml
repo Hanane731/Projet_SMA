@@ -1,0 +1,90 @@
+@startuml sequence_truck_failure
+' ============================================================
+' UML sequence diagram - error case: a truck disconnects during
+' the consensus. Detection by MQTT Last Will and Testament (LWT),
+' re-assignment of its bins by the remaining trucks.
+' Matches main_cbba.py --scenario cbba --failure T002:20
+' ============================================================
+skinparam dpi 300
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam ParticipantPadding 4
+skinparam sequence {
+  ArrowColor #222222
+  LifeLineBorderColor #888888
+  ParticipantBorderColor #222222
+  ParticipantBackgroundColor #FFFFFF
+  GroupBorderColor #555555
+  GroupBackgroundColor #F2F2F2
+}
+autonumber "<b>0."
+hide footbox
+
+participant "TruckAgent T002\n(TruckPresence)" as T2
+queue "MQTT broker" as B
+participant "TruckAgent T004\n(TruckPresence)" as T4
+participant "Other trucks\nT001, T003" as TO
+participant "Supervisor\n(python_app +\nCBBAConsensus)" as G
+participant "DepotAgent" as D
+
+== Connection (before the simulation) ==
+T2 -> B : CONNECT keepalive=10 s\nWill: sma/agent/T002/statut = "offline"\n(QoS 1, retained)
+T2 -> B : PUBLISH sma/agent/T002/statut "online"  QoS 1, retained
+note over T4, G : every truck and the supervisor subscribe to\nsma/agent/+/statut (QoS 1) and fleet/consensus/state/+ (QoS 1)
+
+== Consensus in progress ==
+T2 -> B : PUBLISH fleet/consensus/state/T002\n{path: ["B010"], winners: {B010: T002}, ...}
+B -> T4 : state of T002
+B -> TO : state of T002
+B -> G : state of T002
+
+== Failure ==
+T2 -> T2 : simulate_crash(): socket closed\nwithout DISCONNECT; fail(): truck\nunavailable, local plan dropped
+destroy T2
+note over B : no packet from T002 during\n1.5 x keepalive (about 15 s)
+
+B -> T4 : PUBLISH (LWT) sma/agent/T002/statut\n{value:"offline", unit:"status"}  QoS 1\n(will message, stored as retained)
+B -> TO : LWT offline
+B -> G : LWT offline
+
+alt LWT arrives during a CBBA round
+  T4 -> T4 : poll(): status "offline", not retained,\nT002 in active_peers
+  note right of T4 : peers stop waiting for a state\nfrom T002: the round can end
+else round already blocked on T002's state
+  G -> G : round timeout (5 s): incomplete states,\nresume at the next step
+  note right of G : check_truck_failures() at the start\nof the next step reads the LWT
+end
+
+T4 -> T4 : remove_peer("T002"): drop winners/bids\nof T002, released = ["B010"],\nstart_consensus_episode(), rebuild_cbba_bundle()
+TO -> TO : remove_peer("T002")
+
+G -> G : CBBAConsensus.record_failure("T002",\n"LWT offline"): remove from expected_trucks
+G -> D : handle_truck_offline("T002")
+D -> B : PUBLISH fleet/truck/T002/route []\nQoS 1, retained (clears the old command)
+
+== New consensus between the remaining trucks ==
+loop until convergence or max delay
+  T4 -> B : PUBLISH fleet/consensus/state/T004\n{path: [..., "B010"], winners: {B010: T004}}
+  TO -> B : PUBLISH fleet/consensus/state/T00x
+  B -> T4 : peer states
+  B -> TO : state of T004
+  B -> G : all states
+  alt converged (measured: 1 iteration)
+    G -> G : converged, B010 re-assigned to T004
+  else max delay (20 iterations)
+    G -> G : only agreed tasks confirmed
+  end
+end
+
+T4 -> B : PUBLISH fleet/truck/T004/route [..., "B010"]\nQoS 1, retained
+T4 -> B : PUBLISH fleet/truck/T004/status\n{events:["departed"], ...}  QoS 1, retained
+
+note across
+  Limits: the LWT payload carries the timestamp of the connection, not of the failure
+  (it is fixed at CONNECT time). An old retained "offline" (previous run) is ignored:
+  only a status received without the retain flag is treated as a new failure.
+end note
+@enduml

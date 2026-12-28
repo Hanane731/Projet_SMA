@@ -1,0 +1,100 @@
+@startuml sequence_decision_cycle
+' ============================================================
+' UML sequence diagram - one complete decision cycle
+' (one Mesa step of main_cbba.py, scenario cbba).
+' Numbers in brackets refer to section 6.2 of the specification.
+' ============================================================
+skinparam dpi 300
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam ParticipantPadding 4
+skinparam BoxPadding 4
+skinparam sequence {
+  ArrowColor #222222
+  LifeLineBorderColor #888888
+  ParticipantBorderColor #222222
+  ParticipantBackgroundColor #FFFFFF
+  GroupBorderColor #555555
+  GroupBackgroundColor #F2F2F2
+}
+autonumber "<b>0."
+hide footbox
+
+participant "Sensor\n(ESP32 / simulator)" as S
+queue "MQTT broker\n(Mosquitto)" as B
+participant "Supervisor\n(python_app +\nCBBAConsensus)" as G
+participant "BinAgent b" as BA
+participant "CityAgent" as CA
+participant "TruckAgent i" as T
+participant "KnowledgeBase\n(OWL)" as KB
+participant "UtilityFunction" as UF
+participant "TruckAgent j\n(peers)" as TJ
+participant "Actuator i" as A
+
+== (1) Measurement through the broker ==
+S -> B : PUBLISH sma/poubelles/test/Projet13/mesures\n{"POU_01": 87.0}  QoS 0
+B -> G : deliver
+G -> B : PUBLISH city/{d}/bin/B001/level\nMessage{sender_id:"sensor-POU_01",\n value:87.0, unit:"%"}  QoS 0
+note right of G : virtual bins: the simulator publishes\ndirectly on city/{d}/bin/{b}/level
+B -> G : deliver (subscription city/# )
+G -> BA : Bin.update_fill_level(87.0)\n(read by BinAgent.perceive() via Sensor)
+
+== (2) Internal state update  S_t = Model(S_t-1, O_t, A_t-1) ==
+BA -> BA : update_fill_model(dt)\nfill_rate = 0.3 obs + 0.7 fill_rate
+BA -> BA : decide(): collection_requested = (fill >= 80 %)
+opt new request
+  BA -> B : PUBLISH city/{d}/bin/{b}/alert\n"COLLECTION_REQUIRED" QoS 1
+  B -> CA : deliver
+  CA -> KB : get_bin_info(b)  (district)
+  CA -> CA : apply_grouped_collection()\n(bins >= 60 % of same district)
+end
+
+== (3) Knowledge base queries ==
+T -> KB : calculate_bin_priority(b, day)
+activate KB
+KB -> KB : is_market_active(b, day)\nis_in_sensitive_zone(b)\nget_waste_type_adjustment(b)
+KB --> T : w_b
+deactivate KB
+T -> KB : is_collection_time_allowed(district, time)
+KB --> T : allowed (or emergency f_b >= 95 %)
+
+== (4) Utility computation ==
+T -> BA : predicted_fill(travel_min)
+BA --> T : f_b at arrival
+T -> UF : calculate(w_b, f_b, d)
+UF --> T : U = w_b f_b - c d
+T -> T : check_route_feasibility()\n(capacity, T(Bc) <= Tmax = 240 min)\nbuild bundle by best insertion
+
+== (5) Distributed consensus (CBBA) ==
+loop each round (<= CBBA_MAX_ROUNDS_PER_STEP)
+  T -> B : PUBLISH fleet/consensus/state/i\n{iteration, bundle, path, winners,\n winning_bids, converged}  QoS 1
+  TJ -> B : PUBLISH fleet/consensus/state/j  QoS 1
+  B -> T : states of peers (fleet/consensus/state/+)
+  B -> TJ : state of i
+  B -> G : all states
+  G -> G : CBBAConsensus.observe(states)
+
+  alt (6a) convergence: every truck reports converged with identical winners
+    G -> G : converged = true, break
+    T -> T : confirmed_tasks = own tasks of the path
+  else (6b) max delay: 20 iterations per episode, or 5 s round timeout
+    G -> G : max_iterations_reached, break
+    T -> T : confirmed_tasks = _agreed_own_tasks()\n(only tasks all peers already agree on;\nthe rest waits for the next step)
+  else not yet
+    T -> T : consensus_step(): merge_cbba_states(),\nrelease outbid tasks, rebid;\nlocal_converged if nothing changed
+    TJ -> TJ : consensus_step()
+  end
+end
+
+== (7) Command to the actuator and real state feedback ==
+T -> B : PUBLISH fleet/truck/i/route\n["B004", "B007"] QoS 1, retained
+B -> G : route (retained: last command)
+T -> A : activate()  (mission starts)
+A --> T : active = true
+T -> B : PUBLISH fleet/truck/i/status\n{events:["departed"], actuator_active:true,\n target, load_l, route} QoS 1, retained
+B -> G : status
+G -> G : check_actuator_feedback():\nstate consistent with route ("conforme")
+@enduml
