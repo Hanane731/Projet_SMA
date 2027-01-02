@@ -1,0 +1,37 @@
+@startuml sequence_truck_failure_article
+' Article version (full width): large font, short labels.
+' Full version: sequence_truck_failure.puml
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam ParticipantPadding 10
+skinparam sequence {
+  ArrowColor #222222
+  LifeLineBorderColor #888888
+  ParticipantBorderColor #222222
+  ParticipantBackgroundColor #FFFFFF
+  GroupBorderColor #555555
+  GroupBackgroundColor #F2F2F2
+}
+autonumber
+hide footbox
+participant "Truck k" as K
+queue "Broker" as B
+participant "Trucks j" as J
+participant "Depot" as D
+
+K -> B : connect, LWT = offline
+K -> B : CBBA state k
+K -[#red]x B : crash (no DISCONNECT)
+B -> B : keep-alive expired
+B -> J : statut k = offline
+B -> D : statut k = offline
+J -> J : drop k, free its bins
+loop until consensus
+  J -> B : CBBA state j
+  B -> J : states of peers
+end
+D -> B : empty route k (retained)
+J -> B : new routes (retained)
+@enduml

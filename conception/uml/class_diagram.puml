@@ -1,0 +1,380 @@
+@startuml class_diagram
+' ============================================================
+' UML class diagram - Projet_SMA (topic 13, waste collection)
+' Full version for the design dossier.
+' Class, attribute and method names are those of the real code.
+' <<module>> = Python module of functions (no class in the code).
+' ============================================================
+skinparam classAttributeIconSize 0
+skinparam dpi 200
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 11
+skinparam classFontStyle bold
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  ArrowColor #333333
+}
+skinparam package {
+  BorderColor #777777
+  FontSize 12
+}
+hide empty members
+hide circle
+
+' ------------------------------------------------------------
+package "agents" #F4F7FB {
+
+  abstract class Agent <<abstract>> {
+    + agent_id : str
+    --
+    + {abstract} perceive()
+    + {abstract} decide()
+    + get_status() : dict
+  }
+
+  abstract class UtilityAgent <<abstract>> {
+    + utility_function : Callable[[a], float]
+    --
+    + calculate_utility(action) : float
+    + select_best_action(actions) : a*
+  }
+  note right of UtilityAgent::select_best_action
+    a* = argmax_a U(a)
+  end note
+
+  class BinAgent {
+    + COLLECTION_THRESHOLD = 80
+    + GROUPED_THRESHOLD = 60
+    + bin : Bin
+    + sensor : Sensor
+    + fill_rate : float  (%/h)
+    + collection_requested : bool
+    + alert_pending : bool
+    + assigned_truck_id : str
+    + overflow_count : int
+    --
+    + perceive() : float
+    + decide() : bool
+    + update_fill_model(elapsed_min) : float
+    + predicted_fill(minutes_ahead) : float
+    + assign_to_truck(truck_id) : bool
+    + complete_collection(truck_id) : float
+  }
+
+  class TruckAgent {
+    + truck : Truck
+    + knowledge_base : KnowledgeBase
+    + utility_model : UtilityFunction
+    + actuator : Actuator
+    + tmax_min = 240
+    + service_min = 3
+    + max_iterations_per_episode = 20
+    + cbba_bundle : list[str]
+    + cbba_path : list[str]
+    + cbba_winners : dict[str, str]
+    + cbba_winning_bids : dict[str, float]
+    + active_peers : set[str]
+    + peer_states : dict
+    + local_converged : bool
+    + confirmed_tasks : set[str]
+    --
+    + perceive(bin_agents) : list
+    + decide(bin_agents) : list
+    + predicted_fill_at_arrival(bin_agent) : float
+    + calculate_request_utility(bin_agent) : float
+    + check_route_feasibility(route) : bool
+    + build_cbba_bundle(bin_agents)
+    + get_cbba_state() : dict
+    + receive_peer_state(sender_id, state) : bool
+    + consensus_step() : dict
+    + merge_cbba_states(states) : bool
+    + remove_peer(peer_id) : list[str]
+    + get_confirmed_route() : list[str]
+    + fail() : list[str]
+    + pop_actuator_status() : dict
+  }
+
+  class DepotAgent {
+    + depot : Depot
+    + truck_agents : list[TruckAgent]
+    + cleared_routes : list[str]
+    --
+    + perceive() : dict
+    + decide() : dict
+    + handle_truck_offline(truck_id, publish_route) : bool
+  }
+
+  class CityAgent {
+    + city : City
+    + knowledge_base : KnowledgeBase
+    + received_alerts : list
+    --
+    + perceive() : dict
+    + decide() : dict
+    + receive_alert(alert) : bool
+    + get_pending_collection_details() : list
+    + apply_grouped_collection(planned) : list[str]
+  }
+
+  class UtilityFunction {
+    + distance_cost : float  (λ, default 0.1)
+    --
+    + calculate(priority_weight w_b,
+    \t fill_level f_b, distance d) : float
+  }
+  note bottom of UtilityFunction
+    per-bin bid: U(b) = w_b f_b - λ d_b
+    (route utility Uc(Bc) is in game.utility)
+  end note
+}
+
+' ------------------------------------------------------------
+package "models" #F7F7F2 {
+  class Sensor {
+    + sensor_id : str
+    + bin : Bin
+    --
+    + measure_fill_level() : float
+  }
+  class Actuator {
+    + actuator_id : str
+    + active : bool
+    --
+    + activate()
+    + deactivate()
+    + get_status() : bool
+  }
+  class Bin {
+    + bin_id : str
+    + capacity : float  (L)
+    + waste_type : str
+    + zone : str
+    + fill_level : float  (%)
+    + latitude, longitude
+    --
+    + update_fill_level(level)
+    + is_full() : bool
+  }
+  class Truck {
+    + truck_id : str
+    + capacity : float  (L)
+    + current_load : float
+    + available : bool
+    + latitude, longitude
+    --
+    + load_waste(q)
+    + unload_waste()
+    + remaining_capacity() : float
+  }
+  class Depot {
+    + depot_id : str
+    + latitude, longitude
+  }
+  class City {
+    + name : str
+    --
+    + add_bin(b)
+    + add_truck(t)
+  }
+  class District {
+    + district_id : str
+    + name : str
+  }
+}
+
+' ------------------------------------------------------------
+package "knowledge" #F2F8F2 {
+  class KnowledgeBase {
+    + ontology_path : Path
+    + onto : Ontology
+    + base_priority = 1.0
+    --
+    + get_bin_info(bin_id) : dict
+    + is_market_active(bin_id, day) : bool
+    + is_in_sensitive_zone(bin_id) : bool
+    + get_rule_adjustment(condition) : float
+    + get_waste_type_adjustment(bin_id) : float
+    + calculate_bin_priority(bin_id, day) : dict
+    + get_all_collection_schedules() : list
+    + is_collection_time_allowed(...) : bool
+  }
+  class "Ontology\n<<owlready2 / waste_collection.owl>>" as Ontology {
+    classes: Bin, District, WasteType,
+    Market, MarketDay, SensitiveZone
+    (Hospital, School), CollectionSchedule
+  }
+  class CollectionRule <<OWL class>> {
+    + hasConditionType : str
+    + hasPriorityAdjustment : float
+  }
+}
+
+' ------------------------------------------------------------
+package "mqtt" #FBF4F0 {
+  class MqttClient {
+    + KEEPALIVE_S = 10
+    + agent_id : str
+    + broker : str
+    + port : int
+    + status_topic : str
+    + subscriptions : list
+    + connected : bool
+    + crashed : bool
+    + inbox : Queue
+    --
+    + connect(timeout)
+    + handle_message(topic, msg, retained)
+    + poll() : list
+    + simulate_crash()
+    + disconnect()
+  }
+  note right of MqttClient
+    will_set(sma/agent/{id}/statut,
+    "offline", qos=1, retain=True)
+  end note
+  class TruckPresence {
+    + truck_id : str
+    --
+    + publish_state(state) : bool
+    + publish_route(bin_ids) : bool
+    + publish_status(status) : bool
+  }
+  class Message <<dataclass>> {
+    + timestamp : str  (ISO 8601 UTC)
+    + sender_id : str
+    + value : Any
+    + unit : str
+    --
+    + to_json() : str
+    + {static} from_json(payload) : Message
+  }
+  class "mqtt_client\n<<module>>" as mqtt_client {
+    + start_mqtt(city) : paho.Client
+    + publish_virtual_levels(...)
+    + publish_bin_alert(...)
+    + publish_truck_route(...)
+    + publish_truck_status(...)
+    + publish_cbba_state(...)
+    + publish_agent_status(...)
+    + validate_cbba_state(state) : bool
+  }
+}
+
+' ------------------------------------------------------------
+package "coordination (experiments / simulation / game)" #F6F2FA {
+  abstract class Strategy <<abstract>> {
+    + name : str
+    + coordinated : bool
+    + fixed_schedule : bool
+    --
+    + {abstract} plan(world, minute,
+    \t task_ids, truck_ids) : Plan
+  }
+  class Plan <<dataclass>> {
+    + routes : dict[str, list[str]]
+    + iterations : int
+    + converged : bool
+  }
+  class SelfishStrategy
+  class NashStrategy {
+    + restarts : int
+  }
+  class CBBAStrategy {
+    + max_iterations : int
+    --
+    + run_consensus(...)
+  }
+  class OptimumStrategy
+  class FixedRoutesStrategy {
+    + passes : int
+  }
+  class CBBAConsensus <<observer>> {
+    + expected_trucks : set[str]
+    + converged : bool
+    + max_iterations_reached : bool
+    + failed_trucks : set[str]
+    --
+    + observe(messages)
+    + record_failure(truck_id, reason)
+    + get_summary() : dict
+  }
+  class "game\n<<modules>>" as game {
+    utility.route_utility(inst, truck, route)
+    utility.is_feasible(inst, truck, route)
+    nash.nash_equilibria(inst, ...)
+    nash.price_of_anarchy_instance(...)
+    subsets.optimal_allocation_dp(inst, ...)
+    coalition.shapley_values(inst)
+  }
+  class Instance <<dataclass>> {
+    + tasks : dict[str, Task]
+    + trucks : dict[str, TruckSpec]
+    + distance_cost : float
+    + tmax_min : float
+  }
+}
+
+' ================= Relations =================
+' Inheritance
+Agent <|-- UtilityAgent
+Agent <|-- BinAgent
+Agent <|-- DepotAgent
+Agent <|-- CityAgent
+UtilityAgent <|-- TruckAgent
+MqttClient <|-- TruckPresence
+Strategy <|-- SelfishStrategy
+Strategy <|-- NashStrategy
+Strategy <|-- CBBAStrategy
+Strategy <|-- OptimumStrategy
+Strategy <|-- FixedRoutesStrategy
+
+' Composition (created and owned by the agent)
+BinAgent "1" *-down- "1" Sensor
+TruckAgent "1" *-down- "1" Actuator
+KnowledgeBase "1" *-down- "1" Ontology
+Ontology "1" *-down- "*" CollectionRule
+City "1" *-down- "*" District
+
+' Aggregation (shared or injected)
+TruckAgent "*" o-down- "1" UtilityFunction : utility_model
+CityAgent "1" o-- "*" BinAgent
+CityAgent "1" o-- "*" TruckAgent
+DepotAgent "1" o-- "1..*" TruckAgent
+City "1" o-down- "*" Bin
+City "1" o-down- "*" Truck
+
+' Associations
+BinAgent "1" -down-> "1" Bin : bin
+Sensor "1" -down-> "1" Bin : reads
+TruckAgent "1" -down-> "1" Truck : truck
+DepotAgent "1" -down-> "1" Depot
+CityAgent "1" -down-> "1" City
+TruckAgent "*" -right-> "1" KnowledgeBase : queries w_b,\nschedules
+CityAgent "*" -right-> "1" KnowledgeBase : queries\ndistricts
+TruckAgent "1" -down- "1" TruckPresence : own MQTT\nconnection >
+TruckAgent "*" -- "*" TruckAgent : CBBA peers\n(via MQTT)
+
+' Dependencies
+MqttClient ..> Message : <<serialises>>
+mqtt_client ..> Message : <<serialises>>
+Sensor ..> mqtt_client : level\npublished by
+Actuator ..> TruckPresence : state published by\npublish_status()
+DepotAgent ..> mqtt_client : publish_truck_route([])
+Strategy ..> Plan : <<returns>>
+CBBAStrategy .up.> TruckAgent : runs real\nagents
+NashStrategy ..> game
+OptimumStrategy ..> game
+TruckAgent ..> game : is_feasible,\nroute_distance
+game ..> Instance
+CBBAConsensus ..> Message : listens to\nfleet/consensus/state/+
+
+' Layout hints (no semantic meaning)
+UtilityFunction -[hidden]down- Strategy
+Bin -[hidden]down- MqttClient
+@enduml
